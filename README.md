@@ -118,7 +118,13 @@ dotnet test
 
 ## 🔌 MCP Client Configuration
 
-Add `mssqlcl` to your MCP client configuration (such as **Antigravity IDE** `mcp_config.json`, **Claude Desktop** `claude_desktop_config.json`, or **Cursor**):
+Different MCP clients use slightly different JSON schemas or CLI commands. Choose the configuration for your client:
+
+### Antigravity IDE, Cursor & Claude Desktop
+
+- **Antigravity IDE:** `%USERPROFILE%\.gemini\antigravity\mcp_config.json`
+- **Cursor:** `%USERPROFILE%\.cursor\mcp.json` (global) or `.cursor\mcp.json` (project)
+- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
@@ -130,6 +136,75 @@ Add `mssqlcl` to your MCP client configuration (such as **Antigravity IDE** `mcp
   }
 }
 ```
+
+### VS Code
+
+VS Code's native `.vscode/mcp.json` (or User `mcp.json` via **MCP: Open User Configuration**) uses **`"servers"`** as the root key and requires **`"type": "stdio"`**:
+
+```json
+{
+  "servers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+### Claude Code
+
+Use the CLI (recommended):
+
+```bash
+claude mcp add --transport stdio mssqlcl -- mssqlcl --mcp
+```
+
+Or add to `.mcp.json` (project) / `~/.claude.json` (user):
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+<details>
+<summary><strong>Alternative: Run directly from NuGet via .NET 10 <code>dnx</code> (no PATH install required)</strong></summary>
+
+If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet without installing the binary:
+
+- **Antigravity IDE / Cursor / Claude Desktop:**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+- **VS Code (`.vscode/mcp.json`):**
+  ```json
+  {
+    "servers": {
+      "mssqlcl": {
+        "type": "stdio",
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+
+</details>
 
 > [!NOTE]
 > If you installed `mssqlcl` in portable mode without adding it to `PATH`, replace `"mssqlcl"` in `"command"` with the full path (e.g. `"C:\\tools\\mssqlcl\\mssqlcl.exe"`).
