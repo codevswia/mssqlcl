@@ -139,7 +139,27 @@ Different MCP clients use slightly different JSON schemas or CLI commands. Choos
 
 ### VS Code
 
-VS Code's native `.vscode/mcp.json` (or User `mcp.json` via **MCP: Open User Configuration**) uses **`"servers"`** as the root key and requires **`"type": "stdio"`**:
+In current **VS Code (Copilot harness)**, the recommended configuration uses **`"mcpServers"`** with **`"type": "stdio"`**:
+
+- **Global (recommended):** `%USERPROFILE%\.copilot\mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`, created via `MCP: Add Server` → **Global > Copilot Global** or **Chat: Open Customizations → MCP Servers**)
+- **Workspace (shareable):** `.mcp.json` at the root of your repository
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+<details>
+<summary>Legacy VS Code format (<code>.vscode/mcp.json</code> with <code>"servers"</code>)</summary>
+
+Older VS Code local setups use `.vscode/mcp.json` with **`"servers"`** as the root key (deprecated in newer guided flows, kept for compatibility):
 
 ```json
 {
@@ -152,6 +172,8 @@ VS Code's native `.vscode/mcp.json` (or User `mcp.json` via **MCP: Open User Con
   }
 }
 ```
+
+</details>
 
 ### Claude Code
 
@@ -191,10 +213,10 @@ If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet wit
     }
   }
   ```
-- **VS Code (`.vscode/mcp.json`):**
+- **VS Code (`.copilot/mcp-config.json` or `.mcp.json`):**
   ```json
   {
-    "servers": {
+    "mcpServers": {
       "mssqlcl": {
         "type": "stdio",
         "command": "dnx",
