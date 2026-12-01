@@ -118,7 +118,13 @@ dotnet test
 
 ## 🔌 MCP Client Configuration
 
-Add `mssqlcl` to your MCP client configuration (such as **Antigravity IDE** `mcp_config.json`, **Claude Desktop** `claude_desktop_config.json`, or **Cursor**):
+Different MCP clients use slightly different JSON schemas or CLI commands. Choose the configuration for your client:
+
+### Antigravity IDE, Cursor & Claude Desktop
+
+- **Antigravity IDE:** `%USERPROFILE%\.gemini\antigravity\mcp_config.json`
+- **Cursor:** `%USERPROFILE%\.cursor\mcp.json` (global) or `.cursor\mcp.json` (project)
+- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
@@ -130,6 +136,97 @@ Add `mssqlcl` to your MCP client configuration (such as **Antigravity IDE** `mcp
   }
 }
 ```
+
+### VS Code
+
+In current **VS Code (Copilot harness)**, the recommended configuration uses **`"mcpServers"`** with **`"type": "stdio"`**:
+
+- **Global (recommended):** `%USERPROFILE%\.copilot\mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`, created via `MCP: Add Server` → **Global > Copilot Global** or **Chat: Open Customizations → MCP Servers**)
+- **Workspace (shareable):** `.mcp.json` at the root of your repository
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+<details>
+<summary>Legacy VS Code format (<code>.vscode/mcp.json</code> with <code>"servers"</code>)</summary>
+
+Older VS Code local setups use `.vscode/mcp.json` with **`"servers"`** as the root key (deprecated in newer guided flows, kept for compatibility):
+
+```json
+{
+  "servers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+</details>
+
+### Claude Code
+
+Use the CLI (recommended):
+
+```bash
+claude mcp add --transport stdio mssqlcl -- mssqlcl --mcp
+```
+
+Or add to `.mcp.json` (project) / `~/.claude.json` (user):
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+<details>
+<summary><strong>Alternative: Run directly from NuGet via .NET 10 <code>dnx</code> (no PATH install required)</strong></summary>
+
+If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet without installing the binary:
+
+- **Antigravity IDE / Cursor / Claude Desktop:**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+- **VS Code (`.copilot/mcp-config.json` or `.mcp.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "type": "stdio",
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+
+</details>
 
 > [!NOTE]
 > If you installed `mssqlcl` in portable mode without adding it to `PATH`, replace `"mssqlcl"` in `"command"` with the full path (e.g. `"C:\\tools\\mssqlcl\\mssqlcl.exe"`).
