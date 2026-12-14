@@ -5,6 +5,8 @@ using MssqlCl.Models;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "DiscoverySecurity")]
 public sealed class SecretAndVaultTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"mssqlcl_vault_{Guid.NewGuid():N}");

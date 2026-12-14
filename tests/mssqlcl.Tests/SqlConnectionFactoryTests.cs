@@ -4,6 +4,8 @@ using MssqlCl.Models;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "SqlHelpersCli")]
 public class SqlConnectionFactoryTests
 {
     [Fact]

@@ -2,6 +2,8 @@ using MssqlCl.Security;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "DiscoverySecurity")]
 public sealed class SqlReadOnlyGuardTests
 {
     [Theory]

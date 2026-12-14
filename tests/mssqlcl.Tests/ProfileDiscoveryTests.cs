@@ -3,6 +3,8 @@ using MssqlCl.Models;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "DiscoverySecurity")]
 public sealed class ProfileDiscoveryTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"mssqlcl_test_{Guid.NewGuid():N}");

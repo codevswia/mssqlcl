@@ -7,6 +7,8 @@ using MssqlCl.Security;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "ToolsUnit")]
 public sealed class QueryStoreToolsTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"mssqlcl_qs_{Guid.NewGuid():N}");
