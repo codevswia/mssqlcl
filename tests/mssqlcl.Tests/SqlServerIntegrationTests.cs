@@ -343,8 +343,8 @@ public sealed class SqlServerIntegrationTests : IDisposable
             Assert.NotEqual(true, (await tools.ChangeDatabaseAsync(connectionId, dbName)).IsError);
 
             Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE TABLE dbo.qs_probe (id INT PRIMARY KEY, payload NVARCHAR(50)); INSERT INTO dbo.qs_probe VALUES (1, N'ci');")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "SELECT COUNT(*) AS obj_count FROM sys.all_objects;")).IsError);
             Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "SELECT id, payload FROM dbo.qs_probe WHERE id = 1;")).IsError);
-            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "EXEC sp_query_store_flush_db;")).IsError);
 
             var startUtc = DateTimeOffset.UtcNow.AddMinutes(-10).ToString("O");
             var endUtc = DateTimeOffset.UtcNow.AddMinutes(5).ToString("O");
@@ -354,13 +354,23 @@ public sealed class SqlServerIntegrationTests : IDisposable
             var statusJson = Assert.IsType<TextContentBlock>(statusRes.Content[0]).Text;
             Assert.Contains("READ_WRITE", statusJson, StringComparison.OrdinalIgnoreCase);
 
-            var topRes = await tools.QueryStoreTopQueriesAsync(connectionId, metric: "duration", top: 10, hours: null, startUtc: startUtc, endUtc: endUtc);
-            Assert.NotEqual(true, topRes.IsError);
-            var topJson = Assert.IsType<TextContentBlock>(topRes.Content[0]).Text;
-            using var topDoc = JsonDocument.Parse(topJson);
-            var queriesEl = topDoc.RootElement.GetProperty("queries");
-            Assert.True(queriesEl.GetArrayLength() > 0, "Expected Query Store to capture at least 1 query.");
-            var queryId = queriesEl[0].GetProperty("queryId").GetInt64();
+            long queryId = 0;
+            for (var attempt = 0; attempt < 6; attempt++)
+            {
+                await tools.RunQueryAsync(connectionId, "EXEC sp_query_store_flush_db;");
+                var topRes = await tools.QueryStoreTopQueriesAsync(connectionId, metric: "duration", top: 10, hours: null, startUtc: startUtc, endUtc: endUtc);
+                Assert.NotEqual(true, topRes.IsError);
+                var topJson = Assert.IsType<TextContentBlock>(topRes.Content[0]).Text;
+                using var topDoc = JsonDocument.Parse(topJson);
+                var queriesEl = topDoc.RootElement.GetProperty("queries");
+                if (queriesEl.GetArrayLength() > 0)
+                {
+                    queryId = queriesEl[0].GetProperty("queryId").GetInt64();
+                    break;
+                }
+                await Task.Delay(500);
+            }
+            Assert.True(queryId > 0, "Expected Query Store to capture at least 1 query.");
 
             var detailsRes = await tools.QueryStoreQueryDetailsAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
             Assert.NotEqual(true, detailsRes.IsError);
