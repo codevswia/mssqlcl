@@ -102,6 +102,51 @@ public sealed class ProfileDiscoveryTests : IDisposable
         Assert.Equal("vs-srv", byId.Server);
     }
 
+    [Theory]
+    [InlineData("antigravity", new[] { "antigravity", "local" })]
+    [InlineData("vscode", new[] { "local", "vscode" })]
+    [InlineData("local", new[] { "local" })]
+    [InlineData("auto", new[] { "antigravity", "local", "vscode" })]
+    public void ListProfiles_RespectsSourceFilterFlag(string sourceMode, string[] expectedSources)
+    {
+        var agDir = Path.Combine(_tempRoot, "ag");
+        var vsDir = Path.Combine(_tempRoot, "vs");
+        var localDir = Path.Combine(_tempRoot, "loc");
+        Directory.CreateDirectory(Path.Combine(agDir, "User"));
+        Directory.CreateDirectory(Path.Combine(vsDir, "User"));
+
+        File.WriteAllText(Path.Combine(agDir, "User", "settings.json"), """
+            { "mssql.connections": [ { "id": "ag-1", "profileName": "AgOnly", "server": "s1", "authenticationType": "Integrated" } ] }
+            """);
+        File.WriteAllText(Path.Combine(vsDir, "User", "settings.json"), """
+            { "mssql.connections": [ { "id": "vs-1", "profileName": "VsOnly", "server": "s2", "authenticationType": "Integrated" } ] }
+            """);
+
+        var locator = new IdeSourceLocator(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["antigravity"] = agDir,
+                ["vscode"] = vsDir
+            },
+            localDir);
+        var vault = new LocalVaultStore(locator);
+        vault.SaveProfile(new ConnectionProfile
+        {
+            Id = "loc-1",
+            ProfileName = "LocalOnly",
+            Server = "s3",
+            AuthenticationType = "Integrated"
+        });
+
+        var discovery = new ProfileDiscoveryService(locator, vault);
+        var actualSources = discovery.ListProfiles(new McpOptions { SourceFilter = sourceMode })
+            .Select(p => p.Source)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(expectedSources.OrderBy(s => s, StringComparer.Ordinal).ToArray(), actualSources);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

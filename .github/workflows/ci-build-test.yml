@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   detect-changes:
-    name: Detect Code Changes
+    name: Detect Changes
     runs-on: ubuntu-latest
     outputs:
       run_tests: ${{ steps.filter.outputs.run_tests }}
@@ -41,8 +41,8 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED"
 
-          if echo "$CHANGED" | grep -qE '^(src/|tests/|.*\.sln$|.*\.csproj$|global\.json$|Directory\.(Build|Packages)\.props$|\.github/workflows/ci-build-test\.yml$)'; then
-            echo "Code or CI workflow changes detected -> run_tests=true"
+          if echo "$CHANGED" | grep -qE '^(src/|tests/|scripts/ci-trx-summary\.ps1$|.*\.sln$|.*\.csproj$|global\.json$|Directory\.(Build|Packages)\.props$|\.github/workflows/ci-build-test\.yml$)'; then
+            echo "Code, test, or CI workflow changes detected -> run_tests=true"
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
           else
             echo "Docs/metadata only -> skipping .NET build & test"
@@ -75,16 +75,31 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Test - Discovery & Security
-        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=DiscoverySecurity" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=DiscoverySecurity" --logger "trx;LogFileName=DiscoverySecurity.trx" --results-directory TestResults/unit --verbosity normal
 
       - name: Test - SQL Helpers, Formatters & CLI
-        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SqlHelpersCli" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SqlHelpersCli" --logger "trx;LogFileName=SqlHelpersCli.trx" --results-directory TestResults/unit --verbosity normal
 
       - name: Test - Tools Unit
-        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=ToolsUnit" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=ToolsUnit" --logger "trx;LogFileName=ToolsUnit.trx" --results-directory TestResults/unit --verbosity normal
+
+      - name: Publish Job Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $sdkVersion = (dotnet --version)
+          & ./scripts/ci-trx-summary.ps1 `
+            -Title "Unit Tests (${{ matrix.os }})" `
+            -Subtitle ".NET SDK $sdkVersion · Configuration: Release" `
+            -TrxDirectory "TestResults/unit" `
+            -Highlights @(
+              "**Discovery & Security:** T-SQL ``--readonly`` lexical guard, JSONC profile discovery, ``--source`` filter, AES-256-GCM & DPAPI vault",
+              "**SQL Helpers & CLI:** ``ParseOptions`` (all MCP flags), CSV RFC 4180 formatter, ``SqlConnectionFactory``, ``mssqlcl doctor``",
+              "**Tools Unit:** ``MssqlTools``, ``QueryStoreService`` validation, ``AuditLogger`` (``--no-audit``)"
+            )
 
   mcp-tests:
-    name: MCP Protocol Tests (${{ matrix.os }})
+    name: MCP Protocol (${{ matrix.os }})
     needs: detect-changes
     if: needs.detect-changes.outputs.run_tests == 'true'
     strategy:
@@ -108,17 +123,32 @@ jobs:
       - name: Build (Release)
         run: dotnet build --no-restore --configuration Release
 
-      - name: Test - MCP Handshake & Tool Discovery
-        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Handshake" --verbosity normal
+      - name: Test - MCP Handshake & 20 Tools Discovery
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Handshake" --logger "trx;LogFileName=Handshake.trx" --results-directory TestResults/mcp --verbosity normal
 
       - name: Test - MCP JSON-RPC Tool Calls
-        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ToolCalls" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ToolCalls" --logger "trx;LogFileName=ToolCalls.trx" --results-directory TestResults/mcp --verbosity normal
 
       - name: Test - MCP Stdio Transport & Clean Stdout
-        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Stdio" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Stdio" --logger "trx;LogFileName=Stdio.trx" --results-directory TestResults/mcp --verbosity normal
 
-  sql-integration-tests:
-    name: SQL Server Integration Tests
+      - name: Publish Job Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $sdkVersion = (dotnet --version)
+          & ./scripts/ci-trx-summary.ps1 `
+            -Title "MCP Protocol (${{ matrix.os }})" `
+            -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0 & Stdio" `
+            -TrxDirectory "TestResults/mcp" `
+            -Highlights @(
+              "**Handshake:** ``initialize`` + ``tools/list`` verifying all **20/20** MCP tools",
+              "**JSON-RPC Calls:** ``null`` optional argument serialization (``mssql_list_servers``) and ``--readonly`` error propagation",
+              "**Stdio Transport:** Live ``mssqlcl --mcp`` child process with clean ``stdout``"
+            )
+
+  sql-integration:
+    name: SQL Integration (Docker)
     needs: detect-changes
     if: needs.detect-changes.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
@@ -172,34 +202,74 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Test - SQL Connection & Session Lifecycle
-        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=Connection" --verbosity normal
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=Connection" --logger "trx;LogFileName=Connection.trx" --results-directory TestResults/sql --verbosity normal
 
-      - name: Test - SQL Query Execution & ReadOnly
-        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=QueryExecution" --verbosity normal
+      - name: Test - SQL Query Execution & Flags
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=QueryExecution" --logger "trx;LogFileName=QueryExecution.trx" --results-directory TestResults/sql --verbosity normal
+
+      - name: Test - SQL Schema & Metadata Tools
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=Schema" --logger "trx;LogFileName=Schema.trx" --results-directory TestResults/sql --verbosity normal
+
+      - name: Test - SQL Query Store (9 Tools)
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=QueryStore" --logger "trx;LogFileName=QueryStore.trx" --results-directory TestResults/sql --verbosity normal
+
+      - name: Publish Job Summary
+        if: always()
+        shell: pwsh
+        run: |
+          & ./scripts/ci-trx-summary.ps1 `
+            -Title "SQL Integration (Docker)" `
+            -Subtitle "Engine: mcr.microsoft.com/mssql/server:2022-latest · Runner: ubuntu-latest" `
+            -TrxDirectory "TestResults/sql" `
+            -Highlights @(
+              "**Connection (4/4):** ``mssql_connect``, ``mssql_disconnect``, ``mssql_get_connection_details``, ``mssql_change_database`` + invalid auth",
+              "**Query & Flags:** ``mssql_run_query`` (CSV & JSON), ``--readonly`` / ``--readwrite``, ``--max-rows``, ``--timeout``",
+              "**Schema (5/5):** ``mssql_list_databases``, ``mssql_list_schemas``, ``mssql_list_tables``, ``mssql_list_views``, ``mssql_list_functions``",
+              "**Query Store (9/9):** ``status``, ``top_queries``, ``query_details``, ``history``, ``wait_stats``, ``plans``, ``analyze_query``, ``force_plan`` (force/unforce), ``verify_forced_plan``"
+            )
 
   ci-gate:
     name: CI Gate
-    needs: [detect-changes, unit-tests, mcp-tests, sql-integration-tests]
+    needs: [detect-changes, unit-tests, mcp-tests, sql-integration]
     if: always()
     runs-on: ubuntu-latest
 
     steps:
-      - name: Evaluate CI status
+      - name: Evaluate CI status and publish gate summary
         shell: bash
         run: |
+          badge() {
+            case "$1" in
+              success) echo "✅ success" ;;
+              skipped) echo "⏭️ skipped" ;;
+              *)       echo "❌ $1" ;;
+            esac
+          }
+
+          {
+            echo "## CI Gate"
+            echo ""
+            echo "| Job | Result |"
+            echo "| :--- | :---: |"
+            echo "| \`Detect Changes\` | $(badge '${{ needs.detect-changes.result }}') |"
+            echo "| \`Unit Tests\` | $(badge '${{ needs.unit-tests.result }}') |"
+            echo "| \`MCP Protocol\` | $(badge '${{ needs.mcp-tests.result }}') |"
+            echo "| \`SQL Integration (Docker)\` | $(badge '${{ needs.sql-integration.result }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           if [ "${{ needs.detect-changes.result }}" != "success" ]; then
             echo "detect-changes failed (${{ needs.detect-changes.result }})"
             exit 1
           fi
 
           if [ "${{ needs.detect-changes.outputs.run_tests }}" = "true" ]; then
-            for job_result in "${{ needs.unit-tests.result }}" "${{ needs.mcp-tests.result }}" "${{ needs.sql-integration-tests.result }}"; do
+            for job_result in "${{ needs.unit-tests.result }}" "${{ needs.mcp-tests.result }}" "${{ needs.sql-integration.result }}"; do
               if [ "$job_result" != "success" ]; then
-                echo "A required test job did not succeed (unit=${{ needs.unit-tests.result }}, mcp=${{ needs.mcp-tests.result }}, sql=${{ needs.sql-integration-tests.result }})."
+                echo "A required test job did not succeed (unit=${{ needs.unit-tests.result }}, mcp=${{ needs.mcp-tests.result }}, sql=${{ needs.sql-integration.result }})."
                 exit 1
               fi
             done
-            echo "CI Gate passed: Unit, MCP Protocol, and SQL Server Integration tests succeeded."
+            echo "CI Gate passed: Unit, MCP Protocol, and SQL Integration tests succeeded."
           else
             echo "CI Gate passed: docs/metadata-only change (.NET build & tests skipped)."
           fi

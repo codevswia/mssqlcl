@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -74,7 +74,7 @@ public static class Program
         return 0;
     }
 
-    internal static McpOptions ParseOptions(string[] args)
+    public static McpOptions ParseOptions(string[] args)
     {
         var opts = new McpOptions();
         for (var i = 0; i < args.Length; i++)
