@@ -71,4 +71,33 @@ public sealed class CliDoctorTests : IDisposable
             Console.SetOut(originalOut);
         }
     }
+
+    [Fact]
+    public void ParseOptions_DefaultsMatchDocumentedMcpFlags()
+    {
+        var opts = Program.ParseOptions(["--mcp"]);
+
+        Assert.True(opts.ReadOnly);
+        Assert.Equal(500, opts.MaxRows);
+        Assert.Equal(30, opts.DefaultQueryTimeoutSeconds);
+        Assert.Equal("auto", opts.SourceFilter);
+        Assert.True(opts.AuditEnabled);
+    }
+
+    [Fact]
+    public void ParseOptions_ParsesAllOptionalMcpFlags()
+    {
+        var opts = Program.ParseOptions([
+            "--mcp", "--readwrite", "--max-rows", "120", "--timeout", "45", "--source", "vscode", "--no-audit"
+        ]);
+
+        Assert.False(opts.ReadOnly);
+        Assert.Equal(120, opts.MaxRows);
+        Assert.Equal(45, opts.DefaultQueryTimeoutSeconds);
+        Assert.Equal("vscode", opts.SourceFilter);
+        Assert.False(opts.AuditEnabled);
+
+        var roOpts = Program.ParseOptions(["--readwrite", "--readonly"]);
+        Assert.True(roOpts.ReadOnly);
+    }
 }

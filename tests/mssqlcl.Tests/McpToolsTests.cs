@@ -61,6 +61,23 @@ public sealed class McpToolsTests : IDisposable
         Assert.Contains("id-100", text);
     }
 
+    [Fact]
+    public void AuditLogger_RespectsNoAuditFlag()
+    {
+        var locator = new IdeSourceLocator(new Dictionary<string, string>(), _tempRoot);
+        var auditLogPath = Path.Combine(_tempRoot, "audit.log");
+
+        var disabledAudit = new AuditLogger(locator, new McpOptions { AuditEnabled = false });
+        disabledAudit.Log("mssql_list_servers", "ok", detail: "no-audit-test");
+        Assert.False(File.Exists(auditLogPath));
+
+        var enabledAudit = new AuditLogger(locator, new McpOptions { AuditEnabled = true });
+        enabledAudit.Log("mssql_list_servers", "ok", detail: "audit-enabled-test");
+        Assert.True(File.Exists(auditLogPath));
+        var content = File.ReadAllText(auditLogPath);
+        Assert.Contains("audit-enabled-test", content);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

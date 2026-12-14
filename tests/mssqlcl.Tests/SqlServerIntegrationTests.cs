@@ -25,15 +25,49 @@ public sealed class SqlServerIntegrationTests : IDisposable
         return !string.IsNullOrWhiteSpace(password);
     }
 
-    private MssqlTools CreateTools(bool readOnly, out LocalVaultStore vault, out SessionManager sessions)
+    private MssqlTools CreateTools(
+        bool readOnly,
+        out LocalVaultStore vault,
+        out SessionManager sessions,
+        int maxRows = 500,
+        int timeoutSeconds = 30)
     {
         var locator = new IdeSourceLocator(new Dictionary<string, string>(), _tempRoot);
         vault = new LocalVaultStore(locator);
         var discovery = new ProfileDiscoveryService(locator, vault);
         var creds = new CredentialResolver(new IdeSecretReader(), vault);
         sessions = new SessionManager(creds);
-        var options = new McpOptions { ReadOnly = readOnly, SourceFilter = "local", AuditEnabled = false };
+        var options = new McpOptions
+        {
+            ReadOnly = readOnly,
+            SourceFilter = "local",
+            AuditEnabled = false,
+            MaxRows = maxRows,
+            DefaultQueryTimeoutSeconds = timeoutSeconds
+        };
         return new MssqlTools(discovery, sessions, new AuditLogger(locator, options), options);
+    }
+
+    private static ConnectionProfile BuildProfile(string id, string profileName, string server, string user) => new()
+    {
+        Id = id,
+        ProfileName = profileName,
+        Server = server,
+        Database = "master",
+        User = user,
+        AuthenticationType = "SqlLogin",
+        Encrypt = "Optional",
+        TrustServerCertificate = true
+    };
+
+    private static string ExtractConnectionId(CallToolResult connectResult)
+    {
+        Assert.NotEqual(true, connectResult.IsError);
+        var connectJson = Assert.IsType<TextContentBlock>(connectResult.Content[0]).Text;
+        using var doc = JsonDocument.Parse(connectJson);
+        var connectionId = doc.RootElement.GetProperty("connectionId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(connectionId));
+        return connectionId!;
     }
 
     [Fact]
@@ -48,37 +82,21 @@ public sealed class SqlServerIntegrationTests : IDisposable
         var tools = CreateTools(readOnly: true, out var vault, out var sessions);
         await using var sessionScope = sessions;
 
-        var profile = new ConnectionProfile
-        {
-            Id = "ci-sql-conn-1",
-            ProfileName = "CiSqlTest",
-            Server = server,
-            Database = "master",
-            User = user,
-            AuthenticationType = "SqlLogin",
-            Encrypt = "Optional",
-            TrustServerCertificate = true
-        };
+        var profile = BuildProfile("ci-sql-conn-1", "CiSqlTest", server, user);
         vault.SaveProfile(profile);
         Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLTEST", password);
 
         try
         {
-            var connectResult = await tools.ConnectAsync(profileId: profile.Id);
-            Assert.NotEqual(true, connectResult.IsError);
+            var connectionId = ExtractConnectionId(await tools.ConnectAsync(profileId: profile.Id));
 
-            var connectJson = Assert.IsType<TextContentBlock>(connectResult.Content[0]).Text;
-            using var doc = JsonDocument.Parse(connectJson);
-            var connectionId = doc.RootElement.GetProperty("connectionId").GetString();
-            Assert.False(string.IsNullOrWhiteSpace(connectionId));
-
-            var queryResult = await tools.RunQueryAsync(connectionId!, "SELECT @@VERSION AS version_info");
+            var queryResult = await tools.RunQueryAsync(connectionId, "SELECT @@VERSION AS version_info");
             Assert.NotEqual(true, queryResult.IsError);
             var csv = Assert.IsType<TextContentBlock>(queryResult.Content[0]).Text;
             Assert.Contains("version_info", csv);
             Assert.Contains("Microsoft SQL Server", csv);
 
-            var disconnectResult = await tools.DisconnectAsync(connectionId!);
+            var disconnectResult = await tools.DisconnectAsync(connectionId);
             Assert.NotEqual(true, disconnectResult.IsError);
         }
         finally
@@ -99,17 +117,7 @@ public sealed class SqlServerIntegrationTests : IDisposable
         var tools = CreateTools(readOnly: true, out var vault, out var sessions);
         await using var sessionScope = sessions;
 
-        var profile = new ConnectionProfile
-        {
-            Id = "ci-sql-bad-1",
-            ProfileName = "CiSqlBadAuth",
-            Server = server,
-            Database = "master",
-            User = user,
-            AuthenticationType = "SqlLogin",
-            Encrypt = "Optional",
-            TrustServerCertificate = true
-        };
+        var profile = BuildProfile("ci-sql-bad-1", "CiSqlBadAuth", server, user);
         vault.SaveProfile(profile);
         Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLBADAUTH", "Wrong!Password#999");
 
@@ -146,27 +154,13 @@ public sealed class SqlServerIntegrationTests : IDisposable
         var rwTools = new MssqlTools(discovery, sessions, new AuditLogger(locator, rwOptions), rwOptions);
         var roTools = new MssqlTools(discovery, sessions, new AuditLogger(locator, roOptions), roOptions);
 
-        var profile = new ConnectionProfile
-        {
-            Id = "ci-sql-rw-1",
-            ProfileName = "CiSqlRwTest",
-            Server = server,
-            Database = "master",
-            User = user,
-            AuthenticationType = "SqlLogin",
-            Encrypt = "Optional",
-            TrustServerCertificate = true
-        };
+        var profile = BuildProfile("ci-sql-rw-1", "CiSqlRwTest", server, user);
         vault.SaveProfile(profile);
         Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLRWTEST", password);
 
         try
         {
-            var connectResult = await rwTools.ConnectAsync(profileId: profile.Id);
-            Assert.NotEqual(true, connectResult.IsError);
-            var connectJson = Assert.IsType<TextContentBlock>(connectResult.Content[0]).Text;
-            using var doc = JsonDocument.Parse(connectJson);
-            var connectionId = doc.RootElement.GetProperty("connectionId").GetString()!;
+            var connectionId = ExtractConnectionId(await rwTools.ConnectAsync(profileId: profile.Id));
 
             var createRes = await rwTools.RunQueryAsync(
                 connectionId,
@@ -185,7 +179,6 @@ public sealed class SqlServerIntegrationTests : IDisposable
             var json = Assert.IsType<TextContentBlock>(jsonRes.Content[0]).Text;
             Assert.Contains("\"alpha\"", json);
 
-            // Same active session, but invoked via readonly tools
             var roSelect = await roTools.RunQueryAsync(connectionId, "SELECT COUNT(*) AS total FROM #ci_items");
             Assert.NotEqual(true, roSelect.IsError);
 
@@ -199,6 +192,213 @@ public sealed class SqlServerIntegrationTests : IDisposable
         finally
         {
             Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLRWTEST", null);
+        }
+    }
+
+    [Fact]
+    [Trait("Area", "QueryExecution")]
+    public async Task MaxRowsAndTimeoutFlags_EnforceRowCapAndCommandTimeout()
+    {
+        if (!TryGetSqlConfig(out var server, out var user, out var password))
+        {
+            return;
+        }
+
+        var tools = CreateTools(readOnly: true, out var vault, out var sessions, maxRows: 3, timeoutSeconds: 1);
+        await using var sessionScope = sessions;
+
+        var profile = BuildProfile("ci-sql-flags-1", "CiSqlFlagsTest", server, user);
+        vault.SaveProfile(profile);
+        Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLFLAGSTEST", password);
+
+        try
+        {
+            var connectionId = ExtractConnectionId(await tools.ConnectAsync(profileId: profile.Id));
+
+            var maxRowsRes = await tools.RunQueryAsync(
+                connectionId,
+                "SELECT value FROM STRING_SPLIT('a,b,c,d,e', ',')");
+            Assert.NotEqual(true, maxRowsRes.IsError);
+            var csv = Assert.IsType<TextContentBlock>(maxRowsRes.Content[0]).Text;
+            Assert.Contains("truncated at 3 rows", csv);
+
+            var timeoutRes = await tools.RunQueryAsync(
+                connectionId,
+                "WAITFOR DELAY '00:00:05'; SELECT 1 AS done;");
+            Assert.True(timeoutRes.IsError);
+            var errText = Assert.IsType<TextContentBlock>(timeoutRes.Content[0]).Text;
+            Assert.Contains("Timeout", errText, StringComparison.OrdinalIgnoreCase);
+
+            await tools.DisconnectAsync(connectionId);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLFLAGSTEST", null);
+        }
+    }
+
+    [Fact]
+    [Trait("Area", "Schema")]
+    public async Task ConnectionDetails_ChangeDatabase_AndSchemaTools_WorkAgainstLiveSqlServer()
+    {
+        if (!TryGetSqlConfig(out var server, out var user, out var password))
+        {
+            return;
+        }
+
+        var tools = CreateTools(readOnly: false, out var vault, out var sessions);
+        await using var sessionScope = sessions;
+
+        var profile = BuildProfile("ci-sql-schema-1", "CiSqlSchemaTest", server, user);
+        vault.SaveProfile(profile);
+        Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLSCHEMATEST", password);
+
+        var dbName = $"mssqlcl_ci_schema_{Guid.NewGuid():N}"[..28];
+        string? connectionId = null;
+
+        try
+        {
+            connectionId = ExtractConnectionId(await tools.ConnectAsync(profileId: profile.Id));
+
+            var detailsById = tools.GetConnectionDetails(connectionId);
+            Assert.NotEqual(true, detailsById.IsError);
+            Assert.Contains(connectionId, Assert.IsType<TextContentBlock>(detailsById.Content[0]).Text);
+
+            var allDetails = tools.GetConnectionDetails();
+            Assert.NotEqual(true, allDetails.IsError);
+            Assert.Contains(connectionId, Assert.IsType<TextContentBlock>(allDetails.Content[0]).Text);
+
+            var dbsRes = await tools.ListDatabasesAsync(connectionId);
+            Assert.NotEqual(true, dbsRes.IsError);
+            Assert.Contains("master", Assert.IsType<TextContentBlock>(dbsRes.Content[0]).Text);
+
+            var createDb = await tools.RunQueryAsync(connectionId, $"CREATE DATABASE [{dbName}];");
+            Assert.NotEqual(true, createDb.IsError);
+
+            var changeRes = await tools.ChangeDatabaseAsync(connectionId, dbName);
+            Assert.NotEqual(true, changeRes.IsError);
+            Assert.Contains(dbName, Assert.IsType<TextContentBlock>(changeRes.Content[0]).Text);
+
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE SCHEMA ci_app;")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE TABLE ci_app.ci_orders (id INT PRIMARY KEY, total INT NOT NULL);")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE VIEW ci_app.v_ci_orders AS SELECT id, total FROM ci_app.ci_orders;")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE FUNCTION ci_app.fn_ci_double(@x INT) RETURNS INT AS BEGIN RETURN @x * 2; END;")).IsError);
+
+            var schemasRes = await tools.ListSchemasAsync(connectionId);
+            Assert.NotEqual(true, schemasRes.IsError);
+            Assert.Contains("ci_app", Assert.IsType<TextContentBlock>(schemasRes.Content[0]).Text);
+
+            var tablesRes = await tools.ListTablesAsync(connectionId, "ci_app");
+            Assert.NotEqual(true, tablesRes.IsError);
+            Assert.Contains("ci_orders", Assert.IsType<TextContentBlock>(tablesRes.Content[0]).Text);
+
+            var viewsRes = await tools.ListViewsAsync(connectionId, "ci_app");
+            Assert.NotEqual(true, viewsRes.IsError);
+            Assert.Contains("v_ci_orders", Assert.IsType<TextContentBlock>(viewsRes.Content[0]).Text);
+
+            var funcsRes = await tools.ListFunctionsAsync(connectionId, "ci_app");
+            Assert.NotEqual(true, funcsRes.IsError);
+            Assert.Contains("fn_ci_double", Assert.IsType<TextContentBlock>(funcsRes.Content[0]).Text);
+        }
+        finally
+        {
+            if (connectionId is not null)
+            {
+                await tools.ChangeDatabaseAsync(connectionId, "master");
+                await tools.RunQueryAsync(connectionId, $"IF DB_ID('{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;");
+                await tools.DisconnectAsync(connectionId);
+            }
+            Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLSCHEMATEST", null);
+        }
+    }
+
+    [Fact]
+    [Trait("Area", "QueryStore")]
+    public async Task QueryStore_AllNineTools_WorkEndToEndAgainstLiveSqlServer()
+    {
+        if (!TryGetSqlConfig(out var server, out var user, out var password))
+        {
+            return;
+        }
+
+        var tools = CreateTools(readOnly: false, out var vault, out var sessions);
+        await using var sessionScope = sessions;
+
+        var profile = BuildProfile("ci-sql-qs-1", "CiSqlQsTest", server, user);
+        vault.SaveProfile(profile);
+        Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLQSTEST", password);
+
+        var dbName = $"mssqlcl_ci_qs_{Guid.NewGuid():N}"[..24];
+        string? connectionId = null;
+
+        try
+        {
+            connectionId = ExtractConnectionId(await tools.ConnectAsync(profileId: profile.Id));
+
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, $"CREATE DATABASE [{dbName}];")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(
+                connectionId,
+                $"ALTER DATABASE [{dbName}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL, INTERVAL_LENGTH_MINUTES = 1);")).IsError);
+            Assert.NotEqual(true, (await tools.ChangeDatabaseAsync(connectionId, dbName)).IsError);
+
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "CREATE TABLE dbo.qs_probe (id INT PRIMARY KEY, payload NVARCHAR(50)); INSERT INTO dbo.qs_probe VALUES (1, N'ci');")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "SELECT id, payload FROM dbo.qs_probe WHERE id = 1;")).IsError);
+            Assert.NotEqual(true, (await tools.RunQueryAsync(connectionId, "EXEC sp_query_store_flush_db;")).IsError);
+
+            var startUtc = DateTimeOffset.UtcNow.AddMinutes(-10).ToString("O");
+            var endUtc = DateTimeOffset.UtcNow.AddMinutes(5).ToString("O");
+
+            var statusRes = await tools.QueryStoreStatusAsync(connectionId);
+            Assert.NotEqual(true, statusRes.IsError);
+            var statusJson = Assert.IsType<TextContentBlock>(statusRes.Content[0]).Text;
+            Assert.Contains("READ_WRITE", statusJson, StringComparison.OrdinalIgnoreCase);
+
+            var topRes = await tools.QueryStoreTopQueriesAsync(connectionId, metric: "duration", top: 10, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, topRes.IsError);
+            var topJson = Assert.IsType<TextContentBlock>(topRes.Content[0]).Text;
+            using var topDoc = JsonDocument.Parse(topJson);
+            var queriesEl = topDoc.RootElement.GetProperty("queries");
+            Assert.True(queriesEl.GetArrayLength() > 0, "Expected Query Store to capture at least 1 query.");
+            var queryId = queriesEl[0].GetProperty("queryId").GetInt64();
+
+            var detailsRes = await tools.QueryStoreQueryDetailsAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, detailsRes.IsError);
+
+            var historyRes = await tools.QueryStoreHistoryAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, historyRes.IsError);
+
+            var waitsRes = await tools.QueryStoreWaitStatsAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, waitsRes.IsError);
+
+            var plansRes = await tools.QueryStorePlansAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, plansRes.IsError);
+            var plansJson = Assert.IsType<TextContentBlock>(plansRes.Content[0]).Text;
+            using var plansDoc = JsonDocument.Parse(plansJson);
+            var plansEl = plansDoc.RootElement.GetProperty("plans");
+            Assert.True(plansEl.GetArrayLength() > 0, "Expected Query Store to capture at least 1 plan.");
+            var planId = plansEl[0].GetProperty("planId").GetInt64();
+
+            var analyzeRes = await tools.QueryStoreAnalyzeQueryAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
+            Assert.NotEqual(true, analyzeRes.IsError);
+
+            var forceRes = await tools.QueryStoreForcePlanAsync(connectionId, queryId, planId, "force");
+            Assert.NotEqual(true, forceRes.IsError);
+
+            var verifyRes = await tools.QueryStoreVerifyForcedPlanAsync(connectionId, queryId, planId);
+            Assert.NotEqual(true, verifyRes.IsError);
+
+            var unforceRes = await tools.QueryStoreForcePlanAsync(connectionId, queryId, planId, "unforce");
+            Assert.NotEqual(true, unforceRes.IsError);
+        }
+        finally
+        {
+            if (connectionId is not null)
+            {
+                await tools.ChangeDatabaseAsync(connectionId, "master");
+                await tools.RunQueryAsync(connectionId, $"IF DB_ID('{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;");
+                await tools.DisconnectAsync(connectionId);
+            }
+            Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLQSTEST", null);
         }
     }
 

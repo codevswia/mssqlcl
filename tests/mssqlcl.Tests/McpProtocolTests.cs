@@ -30,11 +30,35 @@ public sealed class McpProtocolTests : IDisposable
         var tools = await harness.Client.ListToolsAsync();
         var names = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
 
-        Assert.True(names.Count >= 20, $"Expected at least 20 MCP tools, found {names.Count}.");
-        Assert.Contains("mssql_list_servers", names);
-        Assert.Contains("mssql_connect", names);
-        Assert.Contains("mssql_run_query", names);
-        Assert.Contains("mssql_disconnect", names);
+        string[] expectedTools =
+        [
+            "mssql_list_servers",
+            "mssql_connect",
+            "mssql_disconnect",
+            "mssql_get_connection_details",
+            "mssql_change_database",
+            "mssql_list_databases",
+            "mssql_list_schemas",
+            "mssql_list_tables",
+            "mssql_list_views",
+            "mssql_list_functions",
+            "mssql_run_query",
+            "mssql_query_store_status",
+            "mssql_query_store_top_queries",
+            "mssql_query_store_query_details",
+            "mssql_query_store_history",
+            "mssql_query_store_wait_stats",
+            "mssql_query_store_plans",
+            "mssql_query_store_analyze_query",
+            "mssql_query_store_verify_forced_plan",
+            "mssql_query_store_force_plan"
+        ];
+
+        Assert.Equal(expectedTools.Length, names.Count);
+        foreach (var expected in expectedTools)
+        {
+            Assert.Contains(expected, names);
+        }
     }
 
     [Fact]
