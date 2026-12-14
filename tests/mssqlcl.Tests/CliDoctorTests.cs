@@ -5,6 +5,8 @@ using MssqlCl.Models;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "SqlHelpersCli")]
 public sealed class CliDoctorTests : IDisposable
 {
     private readonly string _tempRoot;

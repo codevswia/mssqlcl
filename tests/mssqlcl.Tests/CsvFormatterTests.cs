@@ -4,6 +4,8 @@ using MssqlCl.Database;
 
 namespace MssqlCl.Tests;
 
+[Trait("Category", "Unit")]
+[Trait("Area", "SqlHelpersCli")]
 public sealed class CsvFormatterTests
 {
     [Fact]

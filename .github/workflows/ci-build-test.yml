@@ -49,11 +49,15 @@ jobs:
             echo "run_tests=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build-and-test:
-    name: Build & Test (win-x64)
+  unit-tests:
+    name: Unit Tests (${{ matrix.os }})
     needs: detect-changes
     if: needs.detect-changes.outputs.run_tests == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository
@@ -70,12 +74,112 @@ jobs:
       - name: Build (Release)
         run: dotnet build --no-restore --configuration Release
 
-      - name: Run unit tests
-        run: dotnet test --no-build --configuration Release --verbosity normal
+      - name: Test - Discovery & Security
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=DiscoverySecurity" --verbosity normal
+
+      - name: Test - SQL Helpers, Formatters & CLI
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SqlHelpersCli" --verbosity normal
+
+      - name: Test - Tools Unit
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=ToolsUnit" --verbosity normal
+
+  mcp-tests:
+    name: MCP Protocol Tests (${{ matrix.os }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build (Release)
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Test - MCP Handshake & Tool Discovery
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Handshake" --verbosity normal
+
+      - name: Test - MCP JSON-RPC Tool Calls
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ToolCalls" --verbosity normal
+
+      - name: Test - MCP Stdio Transport & Clean Stdout
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Stdio" --verbosity normal
+
+  sql-integration-tests:
+    name: SQL Server Integration Tests
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_tests == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "MssqlCl!CiTest2026"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P MssqlCl!CiTest2026 -C -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P MssqlCl!CiTest2026 -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 15s
+
+    env:
+      MSSQLCL_TEST_SQL_SERVER: "127.0.0.1,1433"
+      MSSQLCL_TEST_SQL_USER: "sa"
+      MSSQLCL_TEST_SQL_PASSWORD: "MssqlCl!CiTest2026"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Wait for SQL Server port 1433
+        shell: bash
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/1433) >/dev/null 2>&1; then
+              echo "SQL Server port 1433 is accepting connections."
+              exit 0
+            fi
+            echo "Waiting for SQL Server ($i/30)..."
+            sleep 2
+          done
+          echo "Timed out waiting for SQL Server on port 1433."
+          exit 1
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build (Release)
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Test - SQL Connection & Session Lifecycle
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=Connection" --verbosity normal
+
+      - name: Test - SQL Query Execution & ReadOnly
+        run: dotnet test --no-build --configuration Release --filter "Category=SqlIntegration&Area=QueryExecution" --verbosity normal
 
   ci-gate:
     name: CI Gate
-    needs: [detect-changes, build-and-test]
+    needs: [detect-changes, unit-tests, mcp-tests, sql-integration-tests]
     if: always()
     runs-on: ubuntu-latest
 
@@ -89,11 +193,13 @@ jobs:
           fi
 
           if [ "${{ needs.detect-changes.outputs.run_tests }}" = "true" ]; then
-            if [ "${{ needs.build-and-test.result }}" != "success" ]; then
-              echo "build-and-test failed (${{ needs.build-and-test.result }})"
-              exit 1
-            fi
-            echo "CI Gate passed: .NET build & tests succeeded."
+            for job_result in "${{ needs.unit-tests.result }}" "${{ needs.mcp-tests.result }}" "${{ needs.sql-integration-tests.result }}"; do
+              if [ "$job_result" != "success" ]; then
+                echo "A required test job did not succeed (unit=${{ needs.unit-tests.result }}, mcp=${{ needs.mcp-tests.result }}, sql=${{ needs.sql-integration-tests.result }})."
+                exit 1
+              fi
+            done
+            echo "CI Gate passed: Unit, MCP Protocol, and SQL Server Integration tests succeeded."
           else
             echo "CI Gate passed: docs/metadata-only change (.NET build & tests skipped)."
           fi
