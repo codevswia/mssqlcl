@@ -208,6 +208,7 @@ public sealed class SqlServerIntegrationTests : IDisposable
         await using var sessionScope = sessions;
 
         var profile = BuildProfile("ci-sql-flags-1", "CiSqlFlagsTest", server, user);
+        profile.CommandTimeout = 0;
         vault.SaveProfile(profile);
         Environment.SetEnvironmentVariable("MSSQLCL_PWD_CISQLFLAGSTEST", password);
 
