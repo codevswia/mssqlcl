@@ -377,7 +377,7 @@ public sealed class SqlServerIntegrationTests : IDisposable
             using var plansDoc = JsonDocument.Parse(plansJson);
             var plansEl = plansDoc.RootElement.GetProperty("plans");
             Assert.True(plansEl.GetArrayLength() > 0, "Expected Query Store to capture at least 1 plan.");
-            var planId = plansEl[0].GetProperty("planId").GetInt64();
+            var planId = plansEl[0].GetProperty("PlanId").GetInt64();
 
             var analyzeRes = await tools.QueryStoreAnalyzeQueryAsync(connectionId, queryId, hours: null, startUtc: startUtc, endUtc: endUtc);
             Assert.NotEqual(true, analyzeRes.IsError);
