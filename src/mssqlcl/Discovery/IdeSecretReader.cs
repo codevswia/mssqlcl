@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,12 +8,15 @@ using MssqlCl.Models;
 namespace MssqlCl.Discovery;
 
 /// <summary>
-/// Reads and decrypts ms-mssql.mssql passwords stored in VS Code / Antigravity IDE Electron SecretStorage.
+/// Reads and decrypts ms-mssql.mssql passwords stored in VS Code / Antigravity IDE / Cursor Electron SecretStorage.
 /// </summary>
 public sealed class IdeSecretReader
 {
     private static readonly byte[] DpapiPrefix = "DPAPI"u8.ToArray();
     private static readonly byte[] V10Prefix = "v10"u8.ToArray();
+    private static readonly byte[] V11Prefix = "v11"u8.ToArray();
+    private static readonly byte[] LinuxSalt = "saltysalt"u8.ToArray();
+    private static readonly byte[] LinuxIv = Enumerable.Repeat((byte)' ', 16).ToArray();
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
@@ -21,26 +25,24 @@ public sealed class IdeSecretReader
     /// </summary>
     public string? TryReadSqlPassword(ConnectionProfile profile)
     {
-        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(profile.SourceDataDir))
+        if (string.IsNullOrWhiteSpace(profile.SourceDataDir))
         {
             return null;
         }
 
-        var localStatePath = Path.Combine(profile.SourceDataDir, "Local State");
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        {
+            return null;
+        }
+
         var stateDbPath = Path.Combine(profile.SourceDataDir, "User", "globalStorage", "state.vscdb");
-        if (!File.Exists(localStatePath) || !File.Exists(stateDbPath))
+        if (!File.Exists(stateDbPath))
         {
             return null;
         }
 
         try
         {
-            var masterKey = ReadWindowsMasterKey(localStatePath);
-            if (masterKey is null)
-            {
-                return null;
-            }
-
             var candidateKeys = BuildCandidateSecretKeys(profile);
             if (candidateKeys.Count == 0)
             {
@@ -54,11 +56,98 @@ public sealed class IdeSecretReader
             }
 
             var bufferBytes = ParseElectronBufferJson(rawValue);
-            return bufferBytes is null ? null : DecryptV10Buffer(masterKey, bufferBytes);
+            if (bufferBytes is null)
+            {
+                return null;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                var localStatePath = Path.Combine(profile.SourceDataDir, "Local State");
+                if (!File.Exists(localStatePath))
+                {
+                    return null;
+                }
+
+                var masterKey = ReadWindowsMasterKey(localStatePath);
+                return masterKey is null ? null : DecryptV10Buffer(masterKey, bufferBytes);
+            }
+
+            // Linux Electron safeStorage (v10 uses "peanuts"; v11 uses Secret Service keyring password).
+            var password = bufferBytes.Length >= 3 && bufferBytes.AsSpan(0, 3).SequenceEqual(V11Prefix)
+                ? ReadLinuxKeyringPassword(profile.Source)
+                : "peanuts";
+
+            return string.IsNullOrEmpty(password) ? null : DecryptLinuxV10OrV11Buffer(password, bufferBytes);
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[mssqlcl] Warning: could not read IDE secret for '{profile.DisplayName}': {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Decrypts a Linux Electron safeStorage v10/v11 payload (3-byte prefix + AES-128-CBC ciphertext).
+    /// </summary>
+    public static string DecryptLinuxV10OrV11Buffer(string keyringPassword, byte[] buffer)
+    {
+        if (buffer.Length <= 3 ||
+            (!buffer.AsSpan(0, 3).SequenceEqual(V10Prefix) && !buffer.AsSpan(0, 3).SequenceEqual(V11Prefix)))
+        {
+            throw new CryptographicException("Unsupported Linux Electron secret buffer format (expected v10/v11 AES-128-CBC payload).");
+        }
+
+        var key = Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(keyringPassword),
+            LinuxSalt,
+            iterations: 1,
+            HashAlgorithmName.SHA1,
+            outputLength: 16);
+
+        using var aes = Aes.Create();
+        aes.Key = key;
+        aes.IV = LinuxIv;
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+
+        using var decryptor = aes.CreateDecryptor();
+        var ciphertext = buffer[3..];
+        var plainBytes = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+        return Encoding.UTF8.GetString(plainBytes);
+    }
+
+    private static string? ReadLinuxKeyringPassword(string source)
+    {
+        var appName = source.ToLowerInvariant() switch
+        {
+            "antigravity" => "Antigravity",
+            "cursor" => "Cursor",
+            _ => "Code"
+        };
+
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "secret-tool",
+                Arguments = $"lookup application \"{appName}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null)
+            {
+                return null;
+            }
+
+            var output = proc.StandardOutput.ReadToEnd().Trim();
+            proc.WaitForExit(3000);
+            return proc.ExitCode == 0 && !string.IsNullOrEmpty(output) ? output : null;
+        }
+        catch
+        {
             return null;
         }
     }

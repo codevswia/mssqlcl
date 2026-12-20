@@ -36,11 +36,12 @@ public sealed partial class CredentialResolver
             return new CredentialResolution(true, profile.Password, "ProfileJson");
         }
 
-        // 1. Explicit local DPAPI vault override / locally saved profile secret
+        // 1. Explicit local vault override / locally saved profile secret
         var vaultSecret = _localVault.TryGetSecret(profile.Id, profile.DisplayName, $"{profile.Source}:{profile.DisplayName}");
         if (!string.IsNullOrEmpty(vaultSecret))
         {
-            return new CredentialResolution(true, vaultSecret, "LocalDpapiVault");
+            var vaultSource = OperatingSystem.IsWindows() ? "LocalDpapiVault" : "LocalSecretService";
+            return new CredentialResolution(true, vaultSecret, vaultSource);
         }
 
         // 2. IDE SecretStorage (state.vscdb + Local State)
