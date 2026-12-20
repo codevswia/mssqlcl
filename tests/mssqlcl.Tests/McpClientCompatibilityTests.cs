@@ -198,6 +198,7 @@ public sealed class McpClientCompatibilityTests
     [InlineData("auto")]
     [InlineData("antigravity")]
     [InlineData("vscode")]
+    [InlineData("cursor")]
     [InlineData("local")]
     public async Task Flag_Source_SupportsAllModes_OverStdio(string mode)
     {

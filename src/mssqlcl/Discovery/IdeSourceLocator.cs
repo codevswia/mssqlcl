@@ -30,7 +30,8 @@ public sealed class IdeSourceLocator
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["antigravity"] = Path.Combine(appData, "Antigravity IDE"),
-            ["vscode"] = Path.Combine(appData, "Code")
+            ["vscode"] = Path.Combine(appData, "Code"),
+            ["cursor"] = Path.Combine(appData, "Cursor")
         };
     }
 
