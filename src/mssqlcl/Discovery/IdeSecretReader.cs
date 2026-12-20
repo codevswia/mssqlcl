@@ -30,7 +30,7 @@ public sealed class IdeSecretReader
             return null;
         }
 
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
         {
             return null;
         }
@@ -73,6 +73,12 @@ public sealed class IdeSecretReader
                 return masterKey is null ? null : DecryptV10Buffer(masterKey, bufferBytes);
             }
 
+            if (OperatingSystem.IsMacOS())
+            {
+                var macPassword = ReadMacOsKeychainPassword(profile.Source);
+                return string.IsNullOrEmpty(macPassword) ? null : DecryptMacOsV10Buffer(macPassword, bufferBytes);
+            }
+
             // Linux Electron safeStorage (v10 uses "peanuts"; v11 uses Secret Service keyring password).
             var password = bufferBytes.Length >= 3 && bufferBytes.AsSpan(0, 3).SequenceEqual(V11Prefix)
                 ? ReadLinuxKeyringPassword(profile.Source)
@@ -88,20 +94,29 @@ public sealed class IdeSecretReader
     }
 
     /// <summary>
-    /// Decrypts a Linux Electron safeStorage v10/v11 payload (3-byte prefix + AES-128-CBC ciphertext).
+    /// Decrypts a Linux Electron safeStorage v10/v11 payload (PBKDF2 1 iter + AES-128-CBC).
     /// </summary>
-    public static string DecryptLinuxV10OrV11Buffer(string keyringPassword, byte[] buffer)
+    public static string DecryptLinuxV10OrV11Buffer(string keyringPassword, byte[] buffer) =>
+        DecryptV10OrV11CbcBuffer(keyringPassword, buffer, iterations: 1);
+
+    /// <summary>
+    /// Decrypts a macOS Electron safeStorage v10 payload (PBKDF2 1003 iters + AES-128-CBC).
+    /// </summary>
+    public static string DecryptMacOsV10Buffer(string keyringPassword, byte[] buffer) =>
+        DecryptV10OrV11CbcBuffer(keyringPassword, buffer, iterations: 1003);
+
+    private static string DecryptV10OrV11CbcBuffer(string keyringPassword, byte[] buffer, int iterations)
     {
         if (buffer.Length <= 3 ||
             (!buffer.AsSpan(0, 3).SequenceEqual(V10Prefix) && !buffer.AsSpan(0, 3).SequenceEqual(V11Prefix)))
         {
-            throw new CryptographicException("Unsupported Linux Electron secret buffer format (expected v10/v11 AES-128-CBC payload).");
+            throw new CryptographicException("Unsupported Electron CBC secret buffer format (expected v10/v11 AES-128-CBC payload).");
         }
 
         var key = Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(keyringPassword),
             LinuxSalt,
-            iterations: 1,
+            iterations: iterations,
             HashAlgorithmName.SHA1,
             outputLength: 16);
 
@@ -115,6 +130,41 @@ public sealed class IdeSecretReader
         var ciphertext = buffer[3..];
         var plainBytes = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
         return Encoding.UTF8.GetString(plainBytes);
+    }
+
+    private static string? ReadMacOsKeychainPassword(string source)
+    {
+        var serviceName = source.ToLowerInvariant() switch
+        {
+            "antigravity" => "Antigravity Safe Storage",
+            "cursor" => "Cursor Safe Storage",
+            _ => "Code Safe Storage"
+        };
+
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "security",
+                Arguments = $"find-generic-password -w -s \"{serviceName}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null)
+            {
+                return null;
+            }
+
+            var output = proc.StandardOutput.ReadToEnd().TrimEnd('\r', '\n');
+            proc.WaitForExit(3000);
+            return proc.ExitCode == 0 && !string.IsNullOrEmpty(output) ? output : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string? ReadLinuxKeyringPassword(string source)
