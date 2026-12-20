@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "mssqlcl": {
+      "type": "stdio",
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
