@@ -40,7 +40,11 @@ public sealed partial class CredentialResolver
         var vaultSecret = _localVault.TryGetSecret(profile.Id, profile.DisplayName, $"{profile.Source}:{profile.DisplayName}");
         if (!string.IsNullOrEmpty(vaultSecret))
         {
-            var vaultSource = OperatingSystem.IsWindows() ? "LocalDpapiVault" : "LocalSecretService";
+            var vaultSource = OperatingSystem.IsWindows()
+                ? "LocalDpapiVault"
+                : OperatingSystem.IsMacOS()
+                    ? "LocalKeychain"
+                    : "LocalSecretService";
             return new CredentialResolution(true, vaultSecret, vaultSource);
         }
 

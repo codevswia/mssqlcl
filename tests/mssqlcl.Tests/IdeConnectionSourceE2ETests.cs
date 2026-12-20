@@ -114,6 +114,14 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         Assert.Equal("LinuxV11!Pass#2026", IdeSecretReader.DecryptLinuxV10OrV11Buffer("keyring-master-secret", v11Payload));
     }
 
+    [Fact]
+    [Trait("Area", "DiscoverySecurity")]
+    public void DecryptMacOsV10Buffer_RoundTripsAes128CbcPayload1003Iterations()
+    {
+        var payload = EncryptAsElectronCbcBuffer("macos-keychain-secret", "v10", "MacOsV10!Pass#2026", iterations: 1003);
+        Assert.Equal("MacOsV10!Pass#2026", IdeSecretReader.DecryptMacOsV10Buffer("macos-keychain-secret", payload));
+    }
+
     private static void VerifyDefaultIdePath(string sourceName, string expectedFolderName)
     {
         var locator = new IdeSourceLocator();
@@ -121,7 +129,7 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         Assert.NotNull(resolved);
         Assert.Equal(expectedFolderName, Path.GetFileName(resolved!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
 
-        if (OperatingSystem.IsLinux())
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
             var expectedRoot = IdeSourceLocator.ResolveDefaultConfigRoot();
             Assert.StartsWith(expectedRoot, resolved!, StringComparison.Ordinal);
@@ -267,12 +275,15 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         SqliteConnection.ClearAllPools();
     }
 
-    private static byte[] EncryptAsLinuxElectronBuffer(string keyringPassword, string prefix, string plaintext)
+    private static byte[] EncryptAsLinuxElectronBuffer(string keyringPassword, string prefix, string plaintext) =>
+        EncryptAsElectronCbcBuffer(keyringPassword, prefix, plaintext, iterations: 1);
+
+    private static byte[] EncryptAsElectronCbcBuffer(string keyringPassword, string prefix, string plaintext, int iterations)
     {
         var key = Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(keyringPassword),
             "saltysalt"u8.ToArray(),
-            iterations: 1,
+            iterations: iterations,
             HashAlgorithmName.SHA1,
             outputLength: 16);
 
