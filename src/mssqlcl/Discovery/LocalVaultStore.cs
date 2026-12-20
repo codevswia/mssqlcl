@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,10 +7,11 @@ using MssqlCl.Models;
 namespace MssqlCl.Discovery;
 
 /// <summary>
-/// Manages local mssqlcl connection profiles and Windows DPAPI-encrypted fallback secrets under ~/.mssqlcl.
+/// Manages local mssqlcl connection profiles and OS-backed secrets (Windows DPAPI / Linux Secret Service) under ~/.mssqlcl.
 /// </summary>
 public sealed class LocalVaultStore
 {
+    private const string SecretServiceName = "mssqlcl";
     private static readonly byte[] VaultEntropy = "mssqlcl-dpapi-vault-v1"u8.ToArray();
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -95,9 +97,15 @@ public sealed class LocalVaultStore
 
     public void SaveSecret(string key, string secret)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            SaveLinuxSecret(key, secret);
+            return;
+        }
+
         if (!OperatingSystem.IsWindows())
         {
-            throw new PlatformNotSupportedException("Windows DPAPI vault is only supported on Windows.");
+            throw new PlatformNotSupportedException("Local encrypted vault is currently supported on Windows (DPAPI) and Linux (secret-tool). Use MSSQLCL_PWD_* environment variables on other platforms.");
         }
 
         Directory.CreateDirectory(_storeDir);
@@ -109,6 +117,23 @@ public sealed class LocalVaultStore
 
     public string? TryGetSecret(params string[] candidateKeys)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var key in candidateKeys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    continue;
+                }
+                var secret = TryGetLinuxSecret(key);
+                if (!string.IsNullOrEmpty(secret))
+                {
+                    return secret;
+                }
+            }
+            return null;
+        }
+
         if (!OperatingSystem.IsWindows() || !File.Exists(VaultFilePath))
         {
             return null;
@@ -139,6 +164,12 @@ public sealed class LocalVaultStore
 
     public void DeleteSecret(string key)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            DeleteLinuxSecret(key);
+            return;
+        }
+
         if (!File.Exists(VaultFilePath))
         {
             return;
@@ -150,6 +181,89 @@ public sealed class LocalVaultStore
             File.WriteAllText(VaultFilePath, JsonSerializer.Serialize(map, JsonOptions));
         }
     }
+
+    private static void SaveLinuxSecret(string key, string secret)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "secret-tool",
+                Arguments = $"store --label=\"mssqlcl: {EscapeArg(key)}\" service \"{SecretServiceName}\" key \"{EscapeArg(key)}\"",
+                RedirectStandardInput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null)
+            {
+                throw new PlatformNotSupportedException("Failed to start 'secret-tool'. Install libsecret-tools or use MSSQLCL_PWD_*.");
+            }
+
+            proc.StandardInput.Write(secret);
+            proc.StandardInput.Close();
+            var stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(5000);
+            if (proc.ExitCode != 0)
+            {
+                throw new PlatformNotSupportedException($"secret-tool failed ({proc.ExitCode}): {stderr.Trim()}. Use MSSQLCL_PWD_* when no keyring session is active.");
+            }
+        }
+        catch (Exception ex) when (ex is not PlatformNotSupportedException)
+        {
+            throw new PlatformNotSupportedException($"Linux Secret Service ('secret-tool') is unavailable: {ex.Message}. Install libsecret-tools or use MSSQLCL_PWD_*.", ex);
+        }
+    }
+
+    private static string? TryGetLinuxSecret(string key)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "secret-tool",
+                Arguments = $"lookup service \"{SecretServiceName}\" key \"{EscapeArg(key)}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc is null)
+            {
+                return null;
+            }
+
+            var output = proc.StandardOutput.ReadToEnd().TrimEnd('\r', '\n');
+            proc.WaitForExit(3000);
+            return proc.ExitCode == 0 && !string.IsNullOrEmpty(output) ? output : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void DeleteLinuxSecret(string key)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "secret-tool",
+                Arguments = $"clear service \"{SecretServiceName}\" key \"{EscapeArg(key)}\"",
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            proc?.WaitForExit(3000);
+        }
+        catch
+        {
+            // Best-effort cleanup when secret-tool or keyring daemon is absent.
+        }
+    }
+
+    private static string EscapeArg(string value) => value.Replace("\"", "\\\"");
 
     private Dictionary<string, string> LoadVaultMap()
     {

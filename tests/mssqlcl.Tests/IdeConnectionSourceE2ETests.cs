@@ -45,12 +45,7 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".mssqlcl"),
             defaultLocator.LocalStoreDir);
 
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        // Simulate standalone Claude Desktop / Claude Code workflow (no IDE): local store + DPAPI vault.
+        // Simulate standalone Claude Desktop / Claude Code workflow (no IDE): local store.
         var localDir = Path.Combine(_tempRoot, ".mssqlcl");
         var locator = new IdeSourceLocator(new Dictionary<string, string>(), localDir);
         var vault = new LocalVaultStore(locator);
@@ -69,10 +64,7 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         };
 
         vault.SaveProfile(profile);
-        vault.SaveSecret(profile.Id, "ClaudeVault#2026!");
-
         Assert.True(File.Exists(Path.Combine(localDir, "connections.json")));
-        Assert.True(File.Exists(Path.Combine(localDir, "vault.json")));
 
         var options = new McpOptions { SourceFilter = "local" };
         var discovered = discovery.ListProfiles(options);
@@ -80,13 +72,46 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         Assert.Equal("local", match.Source);
         Assert.Equal("ClaudeStandaloneDb", match.ProfileName);
 
-        var resolution = resolver.Resolve(match);
-        Assert.True(resolution.Success);
-        Assert.Equal("ClaudeVault#2026!", resolution.Password);
-        Assert.Equal("LocalDpapiVault", resolution.Source);
+        if (OperatingSystem.IsWindows())
+        {
+            vault.SaveSecret(profile.Id, "ClaudeVault#2026!");
+            Assert.True(File.Exists(Path.Combine(localDir, "vault.json")));
+
+            var resolution = resolver.Resolve(match);
+            Assert.True(resolution.Success);
+            Assert.Equal("ClaudeVault#2026!", resolution.Password);
+            Assert.Equal("LocalDpapiVault", resolution.Source);
+        }
+        else
+        {
+            // Headless Linux/macOS CI fallback: MSSQLCL_PWD_* resolves cleanly without a desktop keyring daemon.
+            Environment.SetEnvironmentVariable("MSSQLCL_PWD_CLAUDESTANDALONEDB", "ClaudeEnv#2026!");
+            try
+            {
+                var resolution = resolver.Resolve(match);
+                Assert.True(resolution.Success);
+                Assert.Equal("ClaudeEnv#2026!", resolution.Password);
+                Assert.Equal("Env:MSSQLCL_PWD_CLAUDESTANDALONEDB", resolution.Source);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("MSSQLCL_PWD_CLAUDESTANDALONEDB", null);
+            }
+        }
 
         Assert.True(vault.DeleteProfile("ClaudeStandaloneDb"));
         Assert.Empty(discovery.ListProfiles(options));
+    }
+
+    [Fact]
+    [Trait("Area", "DiscoverySecurity")]
+    public void DecryptLinuxV10OrV11Buffer_RoundTripsAes128CbcPayload()
+    {
+        var v10Payload = EncryptAsLinuxElectronBuffer("peanuts", "v10", "LinuxV10!Pass#2026");
+        Assert.Equal("LinuxV10!Pass#2026", IdeSecretReader.DecryptLinuxV10OrV11Buffer("peanuts", v10Payload));
+
+        var v11Payload = EncryptAsLinuxElectronBuffer("keyring-master-secret", "v11", "LinuxV11!Pass#2026");
+        Assert.Equal("LinuxV11!Pass#2026", IdeSecretReader.DecryptLinuxV10OrV11Buffer("keyring-master-secret", v11Payload));
     }
 
     private static void VerifyDefaultIdePath(string sourceName, string expectedFolderName)
@@ -95,11 +120,17 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         var resolved = locator.GetIdeDirectory(sourceName);
         Assert.NotNull(resolved);
         Assert.Equal(expectedFolderName, Path.GetFileName(resolved!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+
+        if (OperatingSystem.IsLinux())
+        {
+            var expectedRoot = IdeSourceLocator.ResolveDefaultConfigRoot();
+            Assert.StartsWith(expectedRoot, resolved!, StringComparison.Ordinal);
+        }
     }
 
     private void VerifyIdeSourceEndToEnd(string sourceName, string appFolderName)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
         {
             return;
         }
@@ -157,20 +188,34 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
             """;
         File.WriteAllText(Path.Combine(userDir, "settings.json"), settingsJsonc);
 
-        // 2. Create real DPAPI-protected Electron Local State master key.
-        var masterKey = RandomNumberGenerator.GetBytes(32);
-        var protectedKey = ProtectedData.Protect(masterKey, null, DataProtectionScope.CurrentUser);
-        var dpapiKey = "DPAPI"u8.ToArray().Concat(protectedKey).ToArray();
-        var localStateJson = JsonSerializer.Serialize(new
+        // 2. Prepare OS-specific Electron master key and secret payload serializer.
+        Func<string, string> encryptSecret;
+        if (OperatingSystem.IsWindows())
         {
-            os_crypt = new
+            var masterKey = RandomNumberGenerator.GetBytes(32);
+            var protectedKey = ProtectedData.Protect(masterKey, null, DataProtectionScope.CurrentUser);
+            var dpapiKey = "DPAPI"u8.ToArray().Concat(protectedKey).ToArray();
+            var localStateJson = JsonSerializer.Serialize(new
             {
-                encrypted_key = Convert.ToBase64String(dpapiKey)
-            }
-        });
-        File.WriteAllText(Path.Combine(ideDir, "Local State"), localStateJson);
+                os_crypt = new
+                {
+                    encrypted_key = Convert.ToBase64String(dpapiKey)
+                }
+            });
+            File.WriteAllText(Path.Combine(ideDir, "Local State"), localStateJson);
+            encryptSecret = plaintext => EncryptAsElectronBufferJson(masterKey, plaintext);
+        }
+        else
+        {
+            // Linux Electron v10 AES-128-CBC with default "peanuts" key (works headless without keyring daemon).
+            encryptSecret = plaintext =>
+            {
+                var bytes = EncryptAsLinuxElectronBuffer("peanuts", "v10", plaintext);
+                return $$"""{"type":"Buffer","data":[{{string.Join(",", bytes)}}]}""";
+            };
+        }
 
-        // 3. Create real SQLite state.vscdb with ItemTable and v10 AES-256-GCM secrets.
+        // 3. Create real SQLite state.vscdb with ItemTable secrets.
         var stateDbPath = Path.Combine(globalStorageDir, "state.vscdb");
         using (var conn = new SqliteConnection($"Data Source={stateDbPath}"))
         {
@@ -182,12 +227,12 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
             InsertSecret(
                 conn,
                 $"Microsoft.SqlTools|profile_id:{idPrimary}|itemtype:Profile",
-                EncryptAsElectronBufferJson(masterKey, pwdPrimary));
+                encryptSecret(pwdPrimary));
 
             InsertSecret(
                 conn,
                 "Microsoft.SqlTools|itemtype:Profile|server:sql-fallback.local|db:SalesDb|user:svc_sales",
-                EncryptAsElectronBufferJson(masterKey, pwdFallback));
+                encryptSecret(pwdFallback));
         }
 
         // 4. Run full discovery + credential resolution pipeline.
@@ -220,6 +265,27 @@ public sealed class IdeConnectionSourceE2ETests : IDisposable
         Assert.False(missingCred.Success);
 
         SqliteConnection.ClearAllPools();
+    }
+
+    private static byte[] EncryptAsLinuxElectronBuffer(string keyringPassword, string prefix, string plaintext)
+    {
+        var key = Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(keyringPassword),
+            "saltysalt"u8.ToArray(),
+            iterations: 1,
+            HashAlgorithmName.SHA1,
+            outputLength: 16);
+
+        using var aes = Aes.Create();
+        aes.Key = key;
+        aes.IV = Enumerable.Repeat((byte)' ', 16).ToArray();
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+
+        using var encryptor = aes.CreateEncryptor();
+        var plainBytes = Encoding.UTF8.GetBytes(plaintext);
+        var ciphertext = encryptor.TransformFinalBlock(plainBytes, 0, plainBytes.Length);
+        return Encoding.ASCII.GetBytes(prefix).Concat(ciphertext).ToArray();
     }
 
     private static void InsertSecret(SqliteConnection conn, string innerKey, string bufferJson)

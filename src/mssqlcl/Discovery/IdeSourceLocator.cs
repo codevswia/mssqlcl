@@ -26,13 +26,35 @@ public sealed class IdeSourceLocator
 
     private static IReadOnlyDictionary<string, string> GetDefaultIdeDirectories()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var configRoot = ResolveDefaultConfigRoot();
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["antigravity"] = Path.Combine(appData, "Antigravity IDE"),
-            ["vscode"] = Path.Combine(appData, "Code"),
-            ["cursor"] = Path.Combine(appData, "Cursor")
+            ["antigravity"] = Path.Combine(configRoot, "Antigravity IDE"),
+            ["vscode"] = Path.Combine(configRoot, "Code"),
+            ["cursor"] = Path.Combine(configRoot, "Cursor")
         };
+    }
+
+    public static string ResolveDefaultConfigRoot()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (!string.IsNullOrWhiteSpace(xdg))
+            {
+                return xdg;
+            }
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return Path.Combine(home, ".config");
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return Path.Combine(home, "Library", "Application Support");
+        }
+
+        return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     }
 
     private static string GetDefaultLocalStoreDir()
