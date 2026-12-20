@@ -132,6 +132,34 @@ jobs:
       - name: Test - MCP Stdio Transport & Clean Stdout
         run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=Stdio" --logger "trx;LogFileName=Stdio.trx" --results-directory TestResults/mcp --verbosity normal
 
+      - name: Publish mssqlcl Binary (Release)
+        shell: pwsh
+        run: |
+          $publishDir = Join-Path $env:RUNNER_TEMP "mssqlcl-publish"
+          dotnet publish src/mssqlcl/mssqlcl.csproj --no-restore --configuration Release --output $publishDir
+          $exeName = if ($IsWindows) { "mssqlcl.exe" } else { "mssqlcl" }
+          $exePath = Join-Path $publishDir $exeName
+          if (-not (Test-Path $exePath)) {
+            throw "Expected published binary not found: $exePath"
+          }
+          "MSSQLCL_TEST_PUBLISHED_EXE=$exePath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Published binary: $exePath"
+
+      - name: Test - Client VS Code (Current & Legacy)
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ClientVsCode" --logger "trx;LogFileName=ClientVsCode.trx" --results-directory TestResults/mcp --verbosity normal
+
+      - name: Test - Client Antigravity (IDE / App)
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ClientAntigravity" --logger "trx;LogFileName=ClientAntigravity.trx" --results-directory TestResults/mcp --verbosity normal
+
+      - name: Test - Client Claude (Desktop & Code)
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ClientClaude" --logger "trx;LogFileName=ClientClaude.trx" --results-directory TestResults/mcp --verbosity normal
+
+      - name: Test - Client Cursor
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=ClientCursor" --logger "trx;LogFileName=ClientCursor.trx" --results-directory TestResults/mcp --verbosity normal
+
+      - name: Test - Published Binary Smoke (stdio & --version)
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=PublishedBinary" --logger "trx;LogFileName=PublishedBinary.trx" --results-directory TestResults/mcp --verbosity normal
+
       - name: Publish Job Summary
         if: always()
         shell: pwsh
@@ -139,12 +167,14 @@ jobs:
           $sdkVersion = (dotnet --version)
           & ./scripts/ci-trx-summary.ps1 `
             -Title "MCP Protocol (${{ matrix.os }})" `
-            -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0 & Stdio" `
+            -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0, Stdio & Client Configs" `
             -TrxDirectory "TestResults/mcp" `
             -Highlights @(
               "**Handshake:** ``initialize`` + ``tools/list`` verifying all **20/20** MCP tools",
               "**JSON-RPC Calls:** ``null`` optional argument serialization (``mssql_list_servers``) and ``--readonly`` error propagation",
-              "**Stdio Transport:** Live ``mssqlcl --mcp`` child process with clean ``stdout``"
+              "**Stdio Transport:** Live ``mssqlcl --mcp`` child process with clean ``stdout``",
+              "**Client Configs (stdio):** Fixture schema + live ``stdio`` handshake, 20/20 ``inputSchema``, ``null`` args & default ``--readonly`` for **VS Code** (current & legacy), **Antigravity**, **Claude** (Desktop & Code) and **Cursor**",
+              "**Published Binary Smoke:** Direct ``mssqlcl.exe`` / ``mssqlcl`` execution (``--version`` + ``--mcp`` stdio)"
             )
 
   sql-integration:
