@@ -152,6 +152,159 @@ public sealed class McpClientCompatibilityTests
         await RunStdioContractAsync(command, args, "published-binary-smoke", "1.0.0");
     }
 
+    [Fact]
+    [Trait("Area", "McpFlags")]
+    public async Task Flag_ReadWrite_AllowsDmlPastLexicalGuard_OverStdio()
+    {
+        var (command, args) = ResolveServerLaunch(["--mcp", "--readwrite", "--no-audit"]);
+        await using var client = await CreateStdioClientAsync(command, args, "flag-readwrite", "1.0.0");
+
+        var result = await client.CallToolAsync(
+            "mssql_run_query",
+            new Dictionary<string, object?>
+            {
+                ["connectionId"] = "non-existent-rw-conn",
+                ["query"] = "DELETE FROM dbo.Users WHERE id = 1"
+            });
+
+        Assert.True(result.IsError);
+        var text = Assert.IsType<TextContentBlock>(result.Content[0]).Text;
+        Assert.DoesNotContain("--readonly", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No active connection found", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    [Trait("Area", "McpFlags")]
+    public async Task Flag_MaxRowsAndTimeout_StartAndRespondCleanly_OverStdio()
+    {
+        var (command, args) = ResolveServerLaunch(["--mcp", "--max-rows", "10", "--timeout", "5", "--no-audit"]);
+        await using var client = await CreateStdioClientAsync(command, args, "flag-maxrows-timeout", "1.0.0");
+
+        Assert.NotNull(client.ServerInfo);
+        Assert.Equal("mssqlcl", client.ServerInfo.Name);
+
+        var tools = await client.ListToolsAsync();
+        Assert.Equal(ExpectedTools.Length, tools.Count);
+
+        var result = await client.CallToolAsync("mssql_list_servers", new Dictionary<string, object?>());
+        Assert.NotEqual(true, result.IsError);
+        var text = Assert.IsType<TextContentBlock>(result.Content[0]).Text;
+        using var doc = JsonDocument.Parse(text);
+        Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
+    }
+
+    [Theory]
+    [Trait("Area", "McpFlags")]
+    [InlineData("auto")]
+    [InlineData("antigravity")]
+    [InlineData("vscode")]
+    [InlineData("local")]
+    public async Task Flag_Source_SupportsAllModes_OverStdio(string mode)
+    {
+        var (command, args) = ResolveServerLaunch(["--mcp", "--source", mode, "--no-audit"]);
+        await using var client = await CreateStdioClientAsync(command, args, $"flag-source-{mode}", "1.0.0");
+
+        var result = await client.CallToolAsync("mssql_list_servers", new Dictionary<string, object?>());
+        Assert.NotEqual(true, result.IsError);
+        var text = Assert.IsType<TextContentBlock>(result.Content[0]).Text;
+        using var doc = JsonDocument.Parse(text);
+        Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
+    }
+
+    [Fact]
+    [Trait("Area", "McpFlags")]
+    public async Task Flag_NoAudit_PreventsCreatingAuditLog_OverStdio()
+    {
+        var auditLogPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".mssqlcl",
+            "audit.log");
+        var existedBefore = File.Exists(auditLogPath);
+        var markerOn = $"ci-audit-on-{Guid.NewGuid():N}";
+        var markerOff = $"ci-audit-off-{Guid.NewGuid():N}";
+
+        try
+        {
+            // Control: without --no-audit, blocked write must append an entry with markerOn.
+            var (cmdOn, argsOn) = ResolveServerLaunch(["--mcp", "--source", "local"]);
+            await using (var clientOn = await CreateStdioClientAsync(cmdOn, argsOn, "flag-audit-on", "1.0.0"))
+            {
+                var res = await clientOn.CallToolAsync(
+                    "mssql_run_query",
+                    new Dictionary<string, object?>
+                    {
+                        ["connectionId"] = markerOn,
+                        ["query"] = "DELETE FROM dbo.Users WHERE id = 1"
+                    });
+                Assert.True(res.IsError);
+            }
+
+            Assert.True(File.Exists(auditLogPath), $"Expected audit log to exist when --no-audit is omitted: {auditLogPath}");
+            var contentAfterOn = await File.ReadAllTextAsync(auditLogPath);
+            Assert.Contains(markerOn, contentAfterOn, StringComparison.Ordinal);
+
+            // Under test: with --no-audit, blocked write must NOT append markerOff.
+            var (cmdOff, argsOff) = ResolveServerLaunch(["--mcp", "--source", "local", "--no-audit"]);
+            await using (var clientOff = await CreateStdioClientAsync(cmdOff, argsOff, "flag-audit-off", "1.0.0"))
+            {
+                var res = await clientOff.CallToolAsync(
+                    "mssql_run_query",
+                    new Dictionary<string, object?>
+                    {
+                        ["connectionId"] = markerOff,
+                        ["query"] = "DELETE FROM dbo.Users WHERE id = 1"
+                    });
+                Assert.True(res.IsError);
+            }
+
+            var contentAfterOff = await File.ReadAllTextAsync(auditLogPath);
+            Assert.DoesNotContain(markerOff, contentAfterOff, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(auditLogPath))
+            {
+                if (!existedBefore)
+                {
+                    File.Delete(auditLogPath);
+                }
+                else
+                {
+                    var remaining = (await File.ReadAllLinesAsync(auditLogPath))
+                        .Where(line => !line.Contains(markerOn, StringComparison.Ordinal) &&
+                                       !line.Contains(markerOff, StringComparison.Ordinal))
+                        .ToArray();
+                    await File.WriteAllLinesAsync(auditLogPath, remaining);
+                }
+            }
+        }
+    }
+
+    private static async Task<McpClient> CreateStdioClientAsync(
+        string command,
+        string[] args,
+        string clientName,
+        string clientVersion)
+    {
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = $"mssqlcl-client-{clientName}",
+            Command = command,
+            Arguments = args
+        });
+
+        return await McpClient.CreateAsync(
+            transport,
+            new McpClientOptions
+            {
+                ClientInfo = new Implementation
+                {
+                    Name = clientName,
+                    Version = clientVersion
+                }
+            });
+    }
+
     private static async Task ValidateClientFixtureAsync(
         string fixtureFile,
         string expectedRootKey,
