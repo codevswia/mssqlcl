@@ -100,7 +100,7 @@ jobs:
         shell: pwsh
         run: |
           $sdkVersion = (dotnet --version)
-          $osLabel = if ("${{ matrix.os }}" -like "windows*") { "🪟 Windows" } elseif ("${{ matrix.os }}" -like "ubuntu*") { "🐧 Linux" } else { "🍎 macOS" }
+          $osLabel = if ("${{ matrix.os }}" -like "windows*") { "💻 Windows" } elseif ("${{ matrix.os }}" -like "ubuntu*") { "🐧 Linux" } else { "🍎 macOS" }
           & ./scripts/ci-trx-summary.ps1 `
             -Title "$osLabel — Unit Tests (${{ matrix.os }})" `
             -Subtitle ".NET SDK $sdkVersion · Configuration: Release · Runner: ${{ matrix.os }}" `
@@ -182,7 +182,7 @@ jobs:
         shell: pwsh
         run: |
           $sdkVersion = (dotnet --version)
-          $osLabel = if ("${{ matrix.os }}" -like "windows*") { "🪟 Windows" } elseif ("${{ matrix.os }}" -like "ubuntu*") { "🐧 Linux" } else { "🍎 macOS" }
+          $osLabel = if ("${{ matrix.os }}" -like "windows*") { "💻 Windows" } elseif ("${{ matrix.os }}" -like "ubuntu*") { "🐧 Linux" } else { "🍎 macOS" }
           & ./scripts/ci-trx-summary.ps1 `
             -Title "$osLabel — MCP Protocol (${{ matrix.os }})" `
             -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0, Stdio, Client Configs & Flags · Runner: ${{ matrix.os }}" `
@@ -301,8 +301,8 @@ jobs:
             echo "| OS | Job | Scope | Result |"
             echo "| :--- | :--- | :--- | :---: |"
             echo "| 🌐 Shared | \`Detect Changes\` | Change filter (\`src/\`, \`tests/\`, CI) | $(badge '${{ needs.detect-changes.result }}') |"
-            echo "| 🪟 Windows / 🐧 Linux | \`Unit Tests\` | Discovery, Security, CLI, 4 Sources E2E | $(badge '${{ needs.unit-tests.result }}') |"
-            echo "| 🪟 Windows / 🐧 Linux | \`MCP Protocol\` | Handshake, JSON-RPC, 4 Clients, Binary & Flags | $(badge '${{ needs.mcp-tests.result }}') |"
+            echo "| 💻 Windows / 🐧 Linux | \`Unit Tests\` | Discovery, Security, CLI, 4 Sources E2E | $(badge '${{ needs.unit-tests.result }}') |"
+            echo "| 💻 Windows / 🐧 Linux | \`MCP Protocol\` | Handshake, JSON-RPC, 4 Clients, Binary & Flags | $(badge '${{ needs.mcp-tests.result }}') |"
             echo "| 🐧 Linux (Docker) | \`SQL Integration\` | SQL Server 2022 (Connection, Query, Schema, Query Store) | $(badge '${{ needs.sql-integration.result }}') |"
             echo ""
             echo "> Detailed per-OS and per-area \`.trx\` breakdowns are published directly in each matrix job summary above."
