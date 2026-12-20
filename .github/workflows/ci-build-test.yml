@@ -83,6 +83,18 @@ jobs:
       - name: Test - Tools Unit
         run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=ToolsUnit" --logger "trx;LogFileName=ToolsUnit.trx" --results-directory TestResults/unit --verbosity normal
 
+      - name: Test - Source VS Code (paths, settings.json, state.vscdb & DPAPI)
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SourceVsCode" --logger "trx;LogFileName=SourceVsCode.trx" --results-directory TestResults/unit --verbosity normal
+
+      - name: Test - Source Antigravity (paths, settings.json, state.vscdb & DPAPI)
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SourceAntigravity" --logger "trx;LogFileName=SourceAntigravity.trx" --results-directory TestResults/unit --verbosity normal
+
+      - name: Test - Source Cursor (paths, settings.json, state.vscdb & DPAPI)
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SourceCursor" --logger "trx;LogFileName=SourceCursor.trx" --results-directory TestResults/unit --verbosity normal
+
+      - name: Test - Source Local Vault (Claude standalone & DPAPI)
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit&Area=SourceLocalVault" --logger "trx;LogFileName=SourceLocalVault.trx" --results-directory TestResults/unit --verbosity normal
+
       - name: Publish Job Summary
         if: always()
         shell: pwsh
@@ -95,7 +107,8 @@ jobs:
             -Highlights @(
               "**Discovery & Security:** T-SQL ``--readonly`` lexical guard, JSONC profile discovery, ``--source`` filter, AES-256-GCM & DPAPI vault",
               "**SQL Helpers & CLI:** ``ParseOptions`` (all MCP flags), CSV RFC 4180 formatter, ``SqlConnectionFactory``, ``mssqlcl doctor``",
-              "**Tools Unit:** ``MssqlTools``, ``QueryStoreService`` validation, ``AuditLogger`` (``--no-audit``)"
+              "**Tools Unit:** ``MssqlTools``, ``QueryStoreService`` validation, ``AuditLogger`` (``--no-audit``)",
+              "**Connection Sources E2E (Windows):** Default path + JSONC ``settings.json`` + real ``state.vscdb`` (SQLite) + ``Local State`` (DPAPI) for **VS Code**, **Antigravity**, **Cursor** and **Local Vault (Claude standalone)**"
             )
 
   mcp-tests:

@@ -18,7 +18,8 @@ public sealed class McpOptions
     {
         "antigravity" => ["antigravity", "local"],
         "vscode" => ["vscode", "local"],
+        "cursor" => ["cursor", "local"],
         "local" => ["local"],
-        _ => ["antigravity", "vscode", "local"]
+        _ => ["antigravity", "vscode", "cursor", "local"]
     };
 }
