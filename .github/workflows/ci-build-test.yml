@@ -160,6 +160,9 @@ jobs:
       - name: Test - Published Binary Smoke (stdio & --version)
         run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=PublishedBinary" --logger "trx;LogFileName=PublishedBinary.trx" --results-directory TestResults/mcp --verbosity normal
 
+      - name: Test - MCP Optional Flags (stdio)
+        run: dotnet test --no-build --configuration Release --filter "Category=McpProtocol&Area=McpFlags" --logger "trx;LogFileName=McpFlags.trx" --results-directory TestResults/mcp --verbosity normal
+
       - name: Publish Job Summary
         if: always()
         shell: pwsh
@@ -167,14 +170,15 @@ jobs:
           $sdkVersion = (dotnet --version)
           & ./scripts/ci-trx-summary.ps1 `
             -Title "MCP Protocol (${{ matrix.os }})" `
-            -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0, Stdio & Client Configs" `
+            -Subtitle ".NET SDK $sdkVersion · Real ModelContextProtocol JSON-RPC 2.0, Stdio, Client Configs & Flags" `
             -TrxDirectory "TestResults/mcp" `
             -Highlights @(
               "**Handshake:** ``initialize`` + ``tools/list`` verifying all **20/20** MCP tools",
               "**JSON-RPC Calls:** ``null`` optional argument serialization (``mssql_list_servers``) and ``--readonly`` error propagation",
               "**Stdio Transport:** Live ``mssqlcl --mcp`` child process with clean ``stdout``",
               "**Client Configs (stdio):** Fixture schema + live ``stdio`` handshake, 20/20 ``inputSchema``, ``null`` args & default ``--readonly`` for **VS Code** (current & legacy), **Antigravity**, **Claude** (Desktop & Code) and **Cursor**",
-              "**Published Binary Smoke:** Direct ``mssqlcl.exe`` / ``mssqlcl`` execution (``--version`` + ``--mcp`` stdio)"
+              "**Published Binary Smoke:** Direct ``mssqlcl.exe`` / ``mssqlcl`` execution (``--version`` + ``--mcp`` stdio)",
+              "**Optional MCP Flags (stdio):** ``--readwrite``, ``--max-rows``, ``--timeout``, ``--source`` (``auto`` / ``antigravity`` / ``vscode`` / ``local``), and ``--no-audit`` (verifying ``audit.log``)"
             )
 
   sql-integration:
