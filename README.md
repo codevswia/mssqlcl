@@ -377,6 +377,39 @@ https://github.com/user-attachments/assets/1ff4a37a-32d5-432e-9a07-061de0f1503d
 
 </details>
 
+<details>
+<summary><strong>⚡ Cursor — Full Walkthroughs (Coming Soon)</strong></summary>
+
+<blockquote>
+
+*Walkthroughs for Cursor (`ms-mssql.mssql`) coming soon.*
+
+</blockquote>
+
+</details>
+
+<details>
+<summary><strong>🤖 Claude Desktop — Full Walkthroughs (Coming Soon)</strong></summary>
+
+<blockquote>
+
+*Walkthroughs for Claude Desktop coming soon.*
+
+</blockquote>
+
+</details>
+
+<details>
+<summary><strong>⌨️ Claude Code — Full Walkthroughs (Coming Soon)</strong></summary>
+
+<blockquote>
+
+*Walkthroughs for Claude Code coming soon.*
+
+</blockquote>
+
+</details>
+
 ---
 
 ## 🛠️ MCP Tools Reference
