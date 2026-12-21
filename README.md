@@ -115,6 +115,8 @@ Detects your OS/architecture (`linux-x64`, `osx-arm64`, `osx-x64`), verifies SHA
 <details>
 <summary><strong>Option 3: Build &amp; Install from Source (requires .NET 10 SDK)</strong></summary>
 
+#### 3.1 Windows (PowerShell)
+
 ```powershell
 # Build & run unit tests
 dotnet test
@@ -124,6 +126,19 @@ dotnet test
 
 # Or build a standalone self-contained binary from source
 .\scripts\install.ps1 -FromSource -SelfContained
+```
+
+#### 3.2 Linux & macOS (`sh`)
+
+```bash
+# Build & run unit tests
+dotnet test
+
+# Build and install mssqlcl to ~/.local/bin
+sh ./scripts/install.sh --from-source
+
+# Or build a standalone self-contained binary from source
+sh ./scripts/install.sh --from-source --self-contained
 ```
 
 </details>
