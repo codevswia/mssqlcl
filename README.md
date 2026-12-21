@@ -11,7 +11,7 @@
   <p>
     <a href="https://github.com/codevswia/mssqlcl/releases"><img src="https://img.shields.io/github/v/release/codevswia/mssqlcl?include_prereleases&style=flat-square&logo=github&color=0284C7" alt="Release" /></a>
     <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10" />
-    <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows x64" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6?style=flat-square" alt="Windows | Linux | macOS" />
     <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-stdio%20JSON--RPC-0EA5E9?style=flat-square" alt="MCP Protocol" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
   </p>
@@ -63,10 +63,10 @@ flowchart LR
 
 ## 📋 Prerequisites
 
-- **Operating System:** Windows 10 / 11 (`x64`) — required for Windows DPAPI and Electron `SecretStorage` decryption.
+- **Operating System:** **Windows** (`win-x64`), **Linux** (`linux-x64`), or **macOS** (`osx-arm64` / `osx-x64`).
 - **Connection Source *(choose one)*:**
-  - **Recommended (Zero-Config):** **VS Code** or **Antigravity IDE** with the **[SQL Server (`ms-mssql.mssql`)](https://marketplace.visualstudio.com/items?itemName=ms-mssql.mssql)** extension and your connections already saved.
-  - **Standalone (No IDE required):** Manage profiles directly via `mssqlcl conn save` (stored in `%USERPROFILE%\.mssqlcl\` encrypted with Windows DPAPI) or `MSSQLCL_PWD_<PROFILE>` environment variables.
+  - **Recommended (Zero-Config):** **VS Code**, **Antigravity IDE**, or **Cursor** with the **[SQL Server (`ms-mssql.mssql`)](https://marketplace.visualstudio.com/items?itemName=ms-mssql.mssql)** extension and your connections already saved.
+  - **Standalone (No IDE required):** Manage profiles directly via `mssqlcl conn save` (stored under `~/.mssqlcl/` using Windows DPAPI, Linux `secret-tool`, or macOS Keychain) or `MSSQLCL_PWD_<PROFILE>` environment variables.
 - **Runtime:**
   - **End users (Release ZIP / Installer):** **No .NET installation required** (self-contained binary).
   - **Building from source:** [.NET 10 SDK](https://dotnet.microsoft.com/download).
@@ -78,7 +78,9 @@ flowchart LR
 
 ## 📦 Installation
 
-### Option 1: One-Command Online Installer *(PowerShell, no .NET SDK required)*
+### Option 1: One-Command Online Installer *(no .NET SDK required)*
+
+**Windows (PowerShell):**
 
 ```powershell
 irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1 | iex
@@ -86,15 +88,27 @@ irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1
 
 Downloads the latest release ZIP to `%LOCALAPPDATA%\Programs\mssqlcl` and adds it to your User `PATH` (no Administrator privileges required).
 
-<details>
-<summary><strong>Option 2: Portable ZIP (Offline — Zero system changes or User PATH)</strong></summary>
+**Linux & macOS (`sh` / `curl`):**
 
-1. Download `mssqlcl-vX.Y.Z-win-x64.zip` from [GitHub Releases](https://github.com/codevswia/mssqlcl/releases).
-2. Extract it anywhere (for example `C:\tools\mssqlcl\`).
+```bash
+curl -fsSL https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.sh | sh
+```
+
+Detects your OS/architecture (`linux-x64`, `osx-arm64`, `osx-x64`), verifies SHA-256 against `checksums.txt`, and installs to `~/.local/bin/mssqlcl` (removes macOS Gatekeeper quarantine automatically, no `sudo` required).
+
+<details>
+<summary><strong>Option 2: Portable Archive (Offline — Zero system changes)</strong></summary>
+
+1. Download the archive for your platform from [GitHub Releases](https://github.com/codevswia/mssqlcl/releases):
+   - Windows: `mssqlcl-vX.Y.Z-win-x64.zip`
+   - Linux: `mssqlcl-vX.Y.Z-linux-x64.tar.gz`
+   - macOS: `mssqlcl-vX.Y.Z-osx-arm64.tar.gz` or `mssqlcl-vX.Y.Z-osx-x64.tar.gz`
+2. Extract it anywhere.
 3. Choose how you want to run it:
-   - **Portable (zero system changes):** Point your MCP config directly to `C:\tools\mssqlcl\mssqlcl.exe` (no `PATH` changes).
-   - **Install to User `PATH` (no Admin required):** Double-click `install.cmd` (or run `powershell -ExecutionPolicy Bypass -File .\install-local.ps1`) to copy `mssqlcl.exe` to `%LOCALAPPDATA%\Programs\mssqlcl` and add it to your User `PATH`. Restart your IDE afterwards if it was already open.
-   - **Offline via main installer:** `.\scripts\install.ps1 -LocalZip path\to\mssqlcl-vX.Y.Z-win-x64.zip`
+   - **Portable (zero system changes):** Point your MCP config directly to the extracted `mssqlcl.exe` / `mssqlcl` binary.
+   - **Install to User `PATH` (Windows):** Double-click `install.cmd` (or run `powershell -ExecutionPolicy Bypass -File .\install-local.ps1`).
+   - **Install to `~/.local/bin` (Linux / macOS):** Run `sh ./install-local.sh`.
+   - **Offline via main installer:** `.\scripts\install.ps1 -LocalZip path\to\archive.zip` or `sh ./scripts/install.sh --local path/to/archive.tar.gz`.
 
 </details>
 
