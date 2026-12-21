@@ -16,14 +16,60 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
-    name: Build & Package (win-x64)
-    runs-on: windows-latest
-    permissions:
-      contents: write
+  prepare-release:
+    name: Prepare Release Version
+    runs-on: ubuntu-latest
     outputs:
       app_version: ${{ steps.version.outputs.app_version }}
       release_tag: ${{ steps.version.outputs.release_tag }}
+
+    steps:
+      - name: Validate & resolve release version
+        id: version
+        shell: bash
+        run: |
+          EVENT_NAME="${{ github.event_name }}"
+          INPUT_TAG="${{ github.event.inputs.tag }}"
+          REF_NAME="${{ github.ref_name }}"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid release tag '$TAG'. Expected SemVer format like 'v1.0.0'."
+            exit 1
+          fi
+
+          APP_VERSION="${TAG#v}"
+          echo "Resolved release tag : $TAG"
+          echo "Resolved app version : $APP_VERSION"
+
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+
+  build-release:
+    name: Build & Package (${{ matrix.rid }})
+    needs: prepare-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            ext: zip
+          - rid: linux-x64
+            os: ubuntu-latest
+            ext: tar.gz
+          - rid: osx-arm64
+            os: macos-latest
+            ext: tar.gz
+          - rid: osx-x64
+            os: macos-latest
+            ext: tar.gz
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository
@@ -34,91 +80,90 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Read trigger & raw inputs
-        id: trigger
-        shell: pwsh
-        run: |
-          $eventName = "${{ github.event_name }}"
-          $inputTag  = "${{ github.event.inputs.tag }}"
-          $refName   = "${{ github.ref_name }}"
-
-          Write-Host "Trigger event : $eventName"
-          Write-Host "Input tag     : $inputTag"
-          Write-Host "Git ref name  : $refName"
-
-          "event_name=$eventName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "input_tag=$inputTag"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "ref_name=$refName"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
-      - name: Validate & resolve release version
-        id: version
-        shell: pwsh
-        run: |
-          $eventName = "${{ steps.trigger.outputs.event_name }}"
-          $inputTag  = "${{ steps.trigger.outputs.input_tag }}"
-          $refName   = "${{ steps.trigger.outputs.ref_name }}"
-
-          if ($eventName -eq "workflow_dispatch") {
-            $tag = $inputTag.Trim()
-          } else {
-            $tag = $refName.Trim()
-          }
-
-          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-            Write-Error "Invalid release tag '$tag'. Expected SemVer format like 'v1.0.0'."
-            exit 1
-          }
-
-          $appVersion = $tag.TrimStart('v')
-          Write-Host "Resolved release tag : $tag"
-          Write-Host "Resolved app version : $appVersion"
-
-          "release_tag=$tag"        | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "app_version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
       - name: Run tests
         run: dotnet test --configuration Release
 
-      - name: Publish self-contained single-file binary
+      - name: Publish self-contained single-file binary (${{ matrix.rid }})
         run: >
           dotnet publish src/mssqlcl/mssqlcl.csproj
           -c Release
-          -r win-x64
+          -r ${{ matrix.rid }}
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:Version=${{ steps.version.outputs.app_version }}
-          -o dist/win-x64
+          -p:Version=${{ needs.prepare-release.outputs.app_version }}
+          -o dist/${{ matrix.rid }}
 
-      - name: Package portable ZIP & SHA-256 checksum
+      - name: Package Windows ZIP
+        if: matrix.ext == 'zip'
         shell: pwsh
         run: |
           $stage = "dist/package"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          Copy-Item "dist/win-x64/mssqlcl.exe" "$stage/mssqlcl.exe"
+          Copy-Item "dist/${{ matrix.rid }}/mssqlcl.exe" "$stage/mssqlcl.exe"
           Copy-Item "README.md" "$stage/README.md"
           Copy-Item "LICENSE" "$stage/LICENSE"
           Copy-Item "scripts/install-local.ps1" "$stage/install-local.ps1"
           Copy-Item "scripts/install.cmd" "$stage/install.cmd"
 
-          $zipName = "mssqlcl-${{ steps.version.outputs.release_tag }}-win-x64.zip"
+          $zipName = "mssqlcl-${{ needs.prepare-release.outputs.release_tag }}-${{ matrix.rid }}.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$zipName" -Force
 
-          $hash = (Get-FileHash -Path "dist/$zipName" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zipName" | Out-File -FilePath "dist/checksums.txt" -Encoding ascii
+      - name: Package POSIX tar.gz
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          STAGE="dist/package"
+          mkdir -p "$STAGE"
+          cp "dist/${{ matrix.rid }}/mssqlcl" "$STAGE/mssqlcl"
+          chmod +x "$STAGE/mssqlcl"
+          cp "README.md" "$STAGE/README.md"
+          cp "LICENSE" "$STAGE/LICENSE"
+          cp "scripts/install-local.sh" "$STAGE/install-local.sh"
+          chmod +x "$STAGE/install-local.sh"
+
+          ARCHIVE="mssqlcl-${{ needs.prepare-release.outputs.release_tag }}-${{ matrix.rid }}.tar.gz"
+          tar -czf "dist/$ARCHIVE" -C "$STAGE" .
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/mssqlcl-${{ needs.prepare-release.outputs.release_tag }}-${{ matrix.rid }}.${{ matrix.ext }}
+
+  create-release:
+    name: Create GitHub Release
+    needs: [prepare-release, build-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: dist/all
+          merge-multiple: true
+
+      - name: Generate unified SHA-256 checksums
+        shell: bash
+        run: |
+          cd dist/all
+          sha256sum mssqlcl-* | sort -k2 > checksums.txt
+          cat checksums.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.version.outputs.release_tag }}
+          tag_name: ${{ needs.prepare-release.outputs.release_tag }}
           generate_release_notes: true
           files: |
-            dist/mssqlcl-${{ steps.version.outputs.release_tag }}-win-x64.zip
-            dist/checksums.txt
+            dist/all/mssqlcl-*
+            dist/all/checksums.txt
 
   publish-nuget:
     name: Publish NuGet (dotnet tool)
-    needs: build-windows
+    needs: [prepare-release, create-release]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -137,7 +182,7 @@ jobs:
         run: >
           dotnet pack src/mssqlcl/mssqlcl.csproj
           -c Release
-          -p:Version=${{ needs.build-windows.outputs.app_version }}
+          -p:Version=${{ needs.prepare-release.outputs.app_version }}
           -o dist/nupkg
 
       - name: NuGet Login (Trusted Publishing OIDC)
@@ -155,7 +200,7 @@ jobs:
 
   publish-mcp-registry:
     name: Publish MCP Registry
-    needs: [build-windows, publish-nuget]
+    needs: [prepare-release, create-release, publish-nuget]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -169,13 +214,13 @@ jobs:
 
       - name: Update server.json version for release
         run: |
-          VERSION="${{ needs.build-windows.outputs.app_version }}"
+          VERSION="${{ needs.prepare-release.outputs.app_version }}"
           jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' server.json > server.json.tmp
           mv server.json.tmp server.json
 
       - name: Wait for NuGet package indexing
         run: |
-          VERSION="${{ needs.build-windows.outputs.app_version }}"
+          VERSION="${{ needs.prepare-release.outputs.app_version }}"
           PKG_ID=$(jq -r '.packages[0].identifier | ascii_downcase' server.json)
           INDEX_URL="${NUGET_FLATCONTAINER_BASE_URL}/${PKG_ID}/index.json"
           echo "Waiting for ${PKG_ID}@${VERSION} at ${INDEX_URL}..."
