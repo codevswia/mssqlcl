@@ -80,7 +80,7 @@ flowchart LR
 
 ### Option 1: One-Command Online Installer *(no .NET SDK required)*
 
-**Windows (PowerShell):**
+#### 1.1 Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1 | iex
@@ -88,7 +88,7 @@ irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1
 
 Downloads the latest release ZIP to `%LOCALAPPDATA%\Programs\mssqlcl` and adds it to your User `PATH` (no Administrator privileges required).
 
-**Linux & macOS (`sh` / `curl`):**
+#### 1.2 Linux & macOS (`sh` / `curl`)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.sh | sh
