@@ -5,7 +5,7 @@
   <h1>mssqlcl</h1>
 
   <p>
-    <strong>SQL Server MCP Server &amp; CLI with zero-config connection discovery for VS Code and Antigravity IDE.</strong>
+    <strong>SQL Server MCP Server &amp; CLI with zero-config connection discovery for VS Code, Antigravity IDE, and Cursor.</strong>
   </p>
 
   <p>
@@ -21,7 +21,7 @@
     <a href="#-prerequisites">Prerequisites</a> •
     <a href="#-installation">Installation</a> •
     <a href="#-mcp-client-configuration">MCP Setup</a> •
-    <a href="#-mcp-tools-reference">Tools (11)</a> •
+    <a href="#-mcp-tools-reference">Tools (20)</a> •
     <a href="#-cli-usage">CLI</a> •
     <a href="#-security">Security</a>
   </p>
@@ -35,8 +35,8 @@ Configure your SQL Server connections **once** in **VS Code**, **Antigravity IDE
 ```mermaid
 flowchart LR
     Client["AI Client<br/>(Antigravity / VS Code / Cursor / Claude)"] <-->|"stdio<br/>JSON-RPC 2.0"| Server["mssqlcl --mcp<br/>(Self-contained .NET 10)"]
-    Server -->|"Zero-config discovery"| IDE["VS Code / Antigravity IDE<br/>(ms-mssql.mssql + SecretStorage)"]
-    Server -->|"Fallback / Override"| Vault["Local DPAPI Vault<br/>(%USERPROFILE%\.mssqlcl)"]
+    Server -->|"Zero-config discovery"| IDE["VS Code / Antigravity IDE / Cursor<br/>(ms-mssql.mssql + SecretStorage)"]
+    Server -->|"Fallback / Override"| Vault["Local OS Vault (~/.mssqlcl)<br/>DPAPI / secret-tool / Keychain"]
     Server -->|"Read-only guard<br/>&amp; T-SQL"| SQL[("SQL Server /<br/>Azure SQL")]
 ```
 
@@ -52,12 +52,12 @@ flowchart LR
 
 | Capability | What it gives you |
 | :--- | :--- |
-| **Zero-Config IDE Discovery** | Automatically reads `mssql.connections` and `mssql.connectionGroups` (JSONC) from **Antigravity IDE**, **VS Code**, and `%USERPROFILE%\.mssqlcl\connections.json`. |
-| **Automatic Credential Resolution** | Supports **Windows Auth (`Integrated`)**, **SQL Login (`SqlLogin`)** via Electron `SecretStorage` (`Local State` DPAPI + `state.vscdb` AES-256-GCM) or local DPAPI vault, and **Microsoft Entra ID / MFA (`AzureMFA`)**. |
+| **Zero-Config IDE Discovery** | Automatically reads `mssql.connections` and `mssql.connectionGroups` (JSONC) from **Antigravity IDE**, **VS Code**, **Cursor**, and `~/.mssqlcl/connections.json`. |
+| **Automatic Credential Resolution** | Supports **Windows Auth (`Integrated`)**, **SQL Login (`SqlLogin`)** via Electron `SecretStorage` (Windows DPAPI + AES-256-GCM, Linux `secret-tool` + `v10`/`v11`, macOS Keychain + `v10`) or local OS vault (`~/.mssqlcl`), and **Microsoft Entra ID / MFA (`AzureMFA`)**. |
 | **20 Multi-Connection MCP Tools** | Full server discovery, connection management, schema/object inspection, Query Store diagnostics, and query execution keyed by `connectionId`. |
 | **Token-Efficient Output** | Compact **CSV** output by default (optional `json`) with `--max-rows` capping (default `500`) to minimize LLM token usage. |
 | **Read-Only Lexical Guard** | `--readonly` enabled by default: skips comments, string literals, and quoted identifiers while blocking DML/DDL/execution keywords (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `EXEC`, `SELECT ... INTO`, etc.). |
-| **Clean `stdio` & Local Audit** | Diagnostics go exclusively to `stderr`. Queries are logged locally to JSONL at `%USERPROFILE%\.mssqlcl\audit.log` without touching target databases or logging secrets. |
+| **Clean `stdio` & Local Audit** | Diagnostics go exclusively to `stderr`. Queries are logged locally to JSONL at `~/.mssqlcl/audit.log` without touching target databases or logging secrets. |
 
 ---
 
@@ -370,7 +370,7 @@ https://github.com/user-attachments/assets/1ff4a37a-32d5-432e-9a07-061de0f1503d
 
 | Category | Tool | Description |
 | :--- | :--- | :--- |
-| **Discovery** | `mssql_list_servers` | Lists discovered SQL Server profiles from Antigravity IDE, VS Code, and local vault |
+| **Discovery** | `mssql_list_servers` | Lists discovered SQL Server profiles from Antigravity IDE, VS Code, Cursor, and local vault |
 | **Connection** | `mssql_connect` | Opens a connection to a profile and returns a `connectionId` |
 | **Connection** | `mssql_disconnect` | Closes an active `connectionId` session |
 | **Connection** | `mssql_get_connection_details` | Returns active connection metadata (server, database, auth type, state) |
@@ -395,7 +395,7 @@ https://github.com/user-attachments/assets/1ff4a37a-32d5-432e-9a07-061de0f1503d
 
 ## 💻 CLI Usage
 
-Use the CLI directly to verify your environment, inspect discovered IDE profiles, or manage local DPAPI credentials:
+Use the CLI directly to verify your environment, inspect discovered IDE profiles, or manage local OS-protected credentials (Windows DPAPI, Linux `secret-tool`, or macOS Keychain):
 
 ```powershell
 # Verify environment, IDE discovery paths, and local vault health
@@ -404,11 +404,11 @@ mssqlcl doctor
 # List discovered profiles and credential resolution status
 mssqlcl conn list
 
-# Test live connectivity for a profile (prefix with antigravity: or vscode: if duplicated)
+# Test live connectivity for a profile (prefix with antigravity:, vscode:, or cursor: if duplicated)
 mssqlcl conn test "MyServer\MyDatabase"
 mssqlcl conn test "vscode:MyServer\MyDatabase"
 
-# Create a local profile or store a DPAPI-protected password override
+# Create a local profile or store an OS-protected password override
 mssqlcl conn save --profile "LocalDev" --server "localhost\SQLEXPRESS" --database "AppDb" --user "sa" --savepwd
 mssqlcl conn save --profile "ExistingIdeProfile" --savepwd
 
@@ -424,8 +424,8 @@ mssqlcl conn delete "LocalDev"
 > Only pass `--readwrite` against databases where write or DDL operations are explicitly intended.
 
 - **Zero plaintext secret leaks:** `mssqlcl` never writes decrypted passwords to disk, `stdout`, `stderr`, or `audit.log`.
-- **Safe IDE vault reading:** `state.vscdb` is copied to a temporary file in read-only mode before querying and deleted immediately afterwards, so it works safely even while **VS Code** or **Antigravity IDE** is running.
-- **Zero target database footprint:** Audit logs are stored strictly locally at `%USERPROFILE%\.mssqlcl\audit.log`.
+- **Safe IDE vault reading:** `state.vscdb` is copied to a temporary file in read-only mode before querying and deleted immediately afterwards, so it works safely even while **VS Code**, **Antigravity IDE**, or **Cursor** is running.
+- **Zero target database footprint:** Audit logs are stored strictly locally at `~/.mssqlcl/audit.log`.
 
 ---
 
