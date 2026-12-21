@@ -132,13 +132,46 @@ dotnet test
 
 ## 🔌 MCP Client Configuration
 
-Different MCP clients use slightly different JSON schemas or CLI commands. Choose the configuration for your client:
+Different MCP clients use slightly different config file paths, JSON schemas, or CLI commands. Choose the configuration for your client:
 
-### Antigravity IDE, Cursor & Claude Desktop
+### Antigravity IDE
 
-- **Antigravity IDE:** `%USERPROFILE%\.gemini\antigravity\mcp_config.json`
-- **Cursor:** `%USERPROFILE%\.cursor\mcp.json` (global) or `.cursor\mcp.json` (project)
-- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Windows:** `%USERPROFILE%\.gemini\antigravity\mcp_config.json`
+- **macOS / Linux:** `~/.gemini/antigravity/mcp_config.json`
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+### Cursor
+
+- **Global (Windows):** `%USERPROFILE%\.cursor\mcp.json`
+- **Global (macOS / Linux):** `~/.cursor/mcp.json`
+- **Project:** `.cursor/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "mssqlcl": {
+      "command": "mssqlcl",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+### Claude Desktop
+
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Linux:** `~/.config/Claude/claude_desktop_config.json`
 
 ```json
 {
@@ -155,7 +188,8 @@ Different MCP clients use slightly different JSON schemas or CLI commands. Choos
 
 In current **VS Code (Copilot harness)**, the recommended configuration uses **`"mcpServers"`** with **`"type": "stdio"`**:
 
-- **Global (recommended):** `%USERPROFILE%\.copilot\mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`, created via `MCP: Add Server` → **Global > Copilot Global** or **Chat: Open Customizations → MCP Servers**)
+- **Global (Windows):** `%USERPROFILE%\.copilot\mcp-config.json` *(or `$COPILOT_HOME/mcp-config.json`)*
+- **Global (macOS / Linux):** `~/.copilot/mcp-config.json` *(or `$COPILOT_HOME/mcp-config.json`)*
 - **Workspace (shareable):** `.mcp.json` at the root of your repository
 
 ```json
@@ -216,7 +250,29 @@ Or add to `.mcp.json` (project) / `~/.claude.json` (user):
 
 If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet without installing the binary:
 
-- **Antigravity IDE / Cursor / Claude Desktop:**
+- **Antigravity IDE (`mcp_config.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+- **Cursor (`mcp.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
+- **Claude Desktop (`claude_desktop_config.json`):**
   ```json
   {
     "mcpServers": {
@@ -239,11 +295,23 @@ If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet wit
     }
   }
   ```
+- **Claude Code (`.mcp.json` or `~/.claude.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "mssqlcl": {
+        "type": "stdio",
+        "command": "dnx",
+        "args": ["mssqlcl", "--", "--mcp"]
+      }
+    }
+  }
+  ```
 
 </details>
 
 > [!NOTE]
-> If you installed `mssqlcl` in portable mode without adding it to `PATH`, replace `"mssqlcl"` in `"command"` with the full path (e.g. `"C:\\tools\\mssqlcl\\mssqlcl.exe"`).
+> If you installed `mssqlcl` in portable mode without adding it to `PATH`, replace `"mssqlcl"` in `"command"` with the full path (e.g. `"C:\\tools\\mssqlcl\\mssqlcl.exe"` on Windows, or `"/home/user/.local/bin/mssqlcl"` on Linux/macOS).
 
 ### Optional MCP Flags
 
@@ -253,8 +321,8 @@ If you have the .NET 10 SDK and prefer running `mssqlcl` directly from NuGet wit
 | `--readwrite` | off | Allows write/DDL statements in `mssql_run_query` |
 | `--max-rows <N>` | `500` | Caps returned rows per result set |
 | `--timeout <sec>` | `30` | Default SQL command timeout in seconds |
-| `--source <mode>` | `auto` | `auto`, `antigravity`, `vscode`, or `local` |
-| `--no-audit` | off | Disables writing to `%USERPROFILE%\.mssqlcl\audit.log` |
+| `--source <mode>` | `auto` | `auto`, `antigravity`, `vscode`, `cursor`, or `local` |
+| `--no-audit` | off | Disables writing to `~/.mssqlcl/audit.log` |
 
 ---
 
