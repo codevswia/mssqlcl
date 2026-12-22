@@ -126,7 +126,7 @@ jobs:
           tar -czf "dist/$ARCHIVE" -C "$STAGE" .
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.rid }}
           path: dist/mssqlcl-${{ needs.prepare-release.outputs.release_tag }}-${{ matrix.rid }}.${{ matrix.ext }}
