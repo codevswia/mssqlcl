@@ -33,13 +33,9 @@
 
 Configure your SQL Server connections **once** in **VS Code**, **Antigravity IDE** (`ms-mssql.mssql`), or via `mssqlcl conn save`, and expose them safely to any MCP-compatible AI client (**Antigravity**, **Claude Desktop**, **Claude Code**, **Cursor**, etc.) over `stdio`.
 
-```mermaid
-flowchart LR
-    Client["AI Client<br/>(Antigravity / VS Code / Cursor / Claude)"] <-->|"stdio<br/>JSON-RPC 2.0"| Server["mssqlcl --mcp<br/>(Self-contained .NET 10)"]
-    Server -->|"Zero-config discovery"| IDE["VS Code / Antigravity IDE / Cursor<br/>(ms-mssql.mssql + SecretStorage)"]
-    Server -->|"Fallback / Override"| Vault["Local OS Vault (~/.mssqlcl)<br/>DPAPI / secret-tool / Keychain"]
-    Server -->|"Read-only guard<br/>&amp; T-SQL"| SQL[("SQL Server /<br/>Azure SQL")]
-```
+<div align="center">
+  <img src="assets/architecture.svg" alt="mssqlcl Architecture Diagram" width="960" />
+</div>
 
 ### 🎥 Quick Demo — End-to-End in Antigravity
 

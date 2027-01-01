@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" width="880" height="280" role="img" aria-label="mssqlcl Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#0EA5E9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Clean flat container (no glows, no shadows, no dot grid) -->
+  <rect x="0.5" y="0.5" width="879" height="279" rx="10" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+
+  <!-- ==================== 1. AI CLIENT ==================== -->
+  <g transform="translate(36, 40)">
+    <rect x="0" y="0" width="176" height="106" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+    <!-- Simple laptop line icon -->
+    <g transform="translate(72, 16)" fill="none" stroke="#8B949E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="2" width="24" height="16" rx="2"/>
+      <line x1="1" y1="21" x2="31" y2="21"/>
+    </g>
+    <text x="88" y="60" text-anchor="middle" font-size="13" font-weight="600" fill="#E6EDF3">AI Client</text>
+    <text x="88" y="77" text-anchor="middle" font-size="10.5" fill="#8B949E">Antigravity · VS Code</text>
+    <text x="88" y="92" text-anchor="middle" font-size="10.5" fill="#8B949E">Cursor · Claude</text>
+  </g>
+
+  <!-- Arrow: AI Client <-> mssqlcl -->
+  <line x1="216" y1="88" x2="306" y2="88" stroke="#0EA5E9" stroke-width="1.5" marker-start="url(#arrowAccent)" marker-end="url(#arrowAccent)"/>
+  <text x="261" y="78" text-anchor="middle" class="mono" font-size="10" fill="#58A6FF">stdio</text>
+  <text x="261" y="105" text-anchor="middle" class="mono" font-size="9.5" fill="#8B949E">JSON-RPC 2.0</text>
+
+  <!-- ==================== 2. MSSQLCL (CORE) ==================== -->
+  <g transform="translate(310, 40)">
+    <rect x="0" y="0" width="236" height="106" rx="8" fill="#161B22" stroke="#0EA5E9" stroke-width="1.5"/>
+    <!-- Simple terminal icon -->
+    <g transform="translate(102, 15)" fill="none" stroke="#38BDF8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="2" width="28" height="20" rx="3"/>
+      <path d="M 9 9 L 14 12 L 9 15"/>
+      <line x1="17" y1="15" x2="22" y2="15"/>
+    </g>
+    <text x="118" y="60" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#E6EDF3">mssqlcl --mcp</text>
+    <text x="118" y="77" text-anchor="middle" font-size="10.5" fill="#8B949E">Read-only guard · 20 tools</text>
+    <text x="118" y="92" text-anchor="middle" font-size="10.5" fill="#8B949E">CSV output · Local audit log</text>
+  </g>
+
+  <!-- Arrow: mssqlcl <-> SQL Server -->
+  <line x1="550" y1="88" x2="644" y2="88" stroke="#64748B" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="597" y="78" text-anchor="middle" class="mono" font-size="10" fill="#C9D1D9">T-SQL</text>
+  <text x="597" y="105" text-anchor="middle" class="mono" font-size="9.5" fill="#8B949E">TLS · Rows</text>
+
+  <!-- ==================== 3. SQL SERVER ==================== -->
+  <g transform="translate(648, 40)">
+    <rect x="0" y="0" width="196" height="106" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+    <!-- Simple database cylinder line icon -->
+    <g transform="translate(84, 14)" fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="14" cy="5" rx="11" ry="3.5"/>
+      <path d="M 3 5 L 3 13 C 3 15 7.9 16.5 14 16.5 C 20.1 16.5 25 15 25 13 L 25 5"/>
+      <path d="M 3 13 L 3 21 C 3 23 7.9 24.5 14 24.5 C 20.1 24.5 25 23 25 21 L 25 13"/>
+    </g>
+    <text x="98" y="60" text-anchor="middle" font-size="13" font-weight="600" fill="#E6EDF3">SQL Server</text>
+    <text x="98" y="77" text-anchor="middle" font-size="10.5" fill="#8B949E">&amp; Azure SQL</text>
+    <text x="98" y="92" text-anchor="middle" font-size="10" fill="#6E7681">Integrated · SQL · Entra MFA</text>
+  </g>
+
+  <!-- Vertical connectors to local discovery sources -->
+  <line x1="378" y1="150" x2="378" y2="184" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 3" marker-start="url(#arrow)"/>
+  <line x1="480" y1="150" x2="480" y2="184" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 3" marker-start="url(#arrow)"/>
+
+  <!-- ==================== 2A. IDE DISCOVERY ==================== -->
+  <g transform="translate(186, 188)">
+    <rect x="0" y="0" width="244" height="58" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+    <!-- Simple code brackets icon -->
+    <g transform="translate(16, 18)" fill="none" stroke="#8B949E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 8 4 L 2 11 L 8 18"/>
+      <path d="M 16 4 L 22 11 L 16 18"/>
+    </g>
+    <text x="52" y="25" font-size="12" font-weight="600" fill="#E6EDF3">IDE Connections</text>
+    <text x="52" y="42" class="mono" font-size="9.5" fill="#8B949E">ms-mssql.mssql · SecretStorage</text>
+  </g>
+
+  <!-- ==================== 2B. LOCAL OS VAULT ==================== -->
+  <g transform="translate(446, 188)">
+    <rect x="0" y="0" width="248" height="58" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+    <!-- Simple lock icon -->
+    <g transform="translate(16, 17)" fill="none" stroke="#8B949E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="10" width="16" height="11" rx="2"/>
+      <path d="M 7.5 10 L 7.5 6.5 A 4.5 4.5 0 0 1 16.5 6.5 L 16.5 10"/>
+    </g>
+    <text x="52" y="25" font-size="12" font-weight="600" fill="#E6EDF3">Local OS Vault</text>
+    <text x="52" y="42" font-size="10" fill="#8B949E">DPAPI · secret-tool · Keychain</text>
+  </g>
+</svg>
