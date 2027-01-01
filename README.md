@@ -10,6 +10,7 @@
 
   <p>
     <a href="https://github.com/codevswia/mssqlcl/releases"><img src="https://img.shields.io/github/v/release/codevswia/mssqlcl?include_prereleases&style=flat-square&logo=github&color=0284C7" alt="Release" /></a>
+    <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/codevswia/mssqlcl"><img src="https://img.shields.io/winget/v/codevswia.mssqlcl?style=flat-square&logo=windows&color=0078D6&label=WinGet" alt="WinGet" /></a>
     <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10" />
     <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6?style=flat-square" alt="Windows | Linux | macOS" />
     <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-stdio%20JSON--RPC-0EA5E9?style=flat-square" alt="MCP Protocol" /></a>
@@ -78,9 +79,24 @@ flowchart LR
 
 ## 📦 Installation
 
-### Option 1: One-Command Online Installer *(no .NET SDK required)*
+### Option 1: Windows Package Manager (`winget`) *(recommended for Windows)*
 
-#### 1.1 Windows (PowerShell)
+```powershell
+winget install codevswia.mssqlcl
+```
+
+Installs `mssqlcl` from the official [Microsoft `winget-pkgs`](https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/codevswia/mssqlcl) catalog with SHA-256 verification and automatic `PATH` setup (portable alias `mssqlcl`, no Administrator privileges required).
+
+```powershell
+# Keep up to date / inspect metadata (license, SHA-256, privacy policy) / remove
+winget upgrade codevswia.mssqlcl
+winget show codevswia.mssqlcl
+winget uninstall codevswia.mssqlcl
+```
+
+### Option 2: One-Command Online Installer *(no .NET SDK required)*
+
+#### 2.1 Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1 | iex
@@ -88,7 +104,7 @@ irm https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.ps1
 
 Downloads the latest release ZIP to `%LOCALAPPDATA%\Programs\mssqlcl` and adds it to your User `PATH` (no Administrator privileges required).
 
-#### 1.2 Linux & macOS (`sh` / `curl`)
+#### 2.2 Linux & macOS (`sh` / `curl`)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/install.sh | sh
@@ -97,7 +113,7 @@ curl -fsSL https://raw.githubusercontent.com/codevswia/mssqlcl/main/scripts/inst
 Detects your OS/architecture (`linux-x64`, `osx-arm64`, `osx-x64`), verifies SHA-256 against `checksums.txt`, and installs to `~/.local/bin/mssqlcl` (removes macOS Gatekeeper quarantine automatically, no `sudo` required).
 
 <details>
-<summary><strong>Option 2: Portable Archive (Offline — Zero system changes)</strong></summary>
+<summary><strong>Option 3: Portable Archive (Offline — Zero system changes)</strong></summary>
 
 1. Download the archive for your platform from [GitHub Releases](https://github.com/codevswia/mssqlcl/releases):
    - Windows: `mssqlcl-vX.Y.Z-win-x64.zip`
@@ -113,9 +129,9 @@ Detects your OS/architecture (`linux-x64`, `osx-arm64`, `osx-x64`), verifies SHA
 </details>
 
 <details>
-<summary><strong>Option 3: Build &amp; Install from Source (requires .NET 10 SDK)</strong></summary>
+<summary><strong>Option 4: Build &amp; Install from Source (requires .NET 10 SDK)</strong></summary>
 
-#### 3.1 Windows (PowerShell)
+#### 4.1 Windows (PowerShell)
 
 ```powershell
 # Build & run unit tests
@@ -128,7 +144,7 @@ dotnet test
 .\scripts\install.ps1 -FromSource -SelfContained
 ```
 
-#### 3.2 Linux & macOS (`sh`)
+#### 4.2 Linux & macOS (`sh`)
 
 ```bash
 # Build & run unit tests
@@ -474,6 +490,7 @@ mssqlcl conn delete "LocalDev"
 - **Zero plaintext secret leaks:** `mssqlcl` never writes decrypted passwords to disk, `stdout`, `stderr`, or `audit.log`.
 - **Safe IDE vault reading:** `state.vscdb` is copied to a temporary file in read-only mode before querying and deleted immediately afterwards, so it works safely even while **VS Code**, **Antigravity IDE**, or **Cursor** is running.
 - **Zero target database footprint:** Audit logs are stored strictly locally at `~/.mssqlcl/audit.log`.
+- **Privacy Policy:** Full details on data access, retention, user controls, and security are documented in [PRIVACY.md](PRIVACY.md).
 
 ---
 
@@ -482,7 +499,7 @@ mssqlcl conn delete "LocalDev"
 - **Author:** Brayan Raul Sullca Ccarampa
 - **Organization:** [codevswia](https://github.com/codevswia) — *Human Ideas. AI-Powered Development.*
 - **Repository:** [github.com/codevswia/mssqlcl](https://github.com/codevswia/mssqlcl)
-- **Listed on:** [NuGet](https://www.nuget.org/packages/mssqlcl) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=mssqlcl) · [Glama](https://glama.ai/mcp/servers/codevswia/mssqlcl)
+- **Listed on:** [WinGet](https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/codevswia/mssqlcl) · [NuGet](https://www.nuget.org/packages/mssqlcl) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=mssqlcl) · [Glama](https://glama.ai/mcp/servers/codevswia/mssqlcl)
 
 ## 📄 License
 
