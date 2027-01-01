@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,10 +17,10 @@
     <ToolCommandName>mssqlcl</ToolCommandName>
     <PackageId>mssqlcl</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>mcp;mcp-server;model-context-protocol;sql-server;mssql;azuresql;cli;vscode;antigravity</PackageTags>
+    <PackageTags>mcp;mcp-server;model-context-protocol;sql-server;mssql;azure-sql;query-store;cli;vscode;cursor;antigravity;winget;linux;macos</PackageTags>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Description>SQL Server MCP server and CLI with zero-config VS Code and Antigravity IDE ms-mssql connection discovery.</Description>
+    <Description>SQL Server &amp; Azure SQL MCP server and CLI (.NET 10) with zero-config VS Code, Cursor, and Antigravity IDE discovery, Query Store diagnostics, read-only guard, and CSV output.</Description>
   </PropertyGroup>
 
   <ItemGroup>
