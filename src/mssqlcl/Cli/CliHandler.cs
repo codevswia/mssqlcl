@@ -84,7 +84,7 @@ public sealed class CliHandler
         var profiles = _discovery.ListProfiles(options, filter);
         if (profiles.Count == 0)
         {
-            Console.WriteLine("No SQL Server profiles found in Antigravity IDE, VS Code, or ~/.mssqlcl.");
+            Console.WriteLine("No SQL Server profiles found in Antigravity IDE, VS Code, Cursor, or ~/.mssqlcl.");
             return 0;
         }
 
@@ -259,7 +259,7 @@ public sealed class CliHandler
         Console.WriteLine();
 
         Console.WriteLine("IDE Discovery Sources:");
-        foreach (var sourceName in new[] { "antigravity", "vscode" })
+        foreach (var sourceName in new[] { "antigravity", "vscode", "cursor" })
         {
             var dir = _locator.GetIdeDirectory(sourceName);
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
@@ -367,7 +367,7 @@ public sealed class CliHandler
             USAGE:
               mssqlcl --mcp [options]                 Start MCP server over stdio
               mssqlcl doctor [options]                Check local vault, IDE discovery, and environment health
-              mssqlcl conn list [filter] [options]    List discovered VS Code / Antigravity / local profiles
+              mssqlcl conn list [filter] [options]    List discovered VS Code / Antigravity / Cursor / local profiles
               mssqlcl conn test <profile> [--db db]   Test live SQL Server connectivity
               mssqlcl conn save --profile <name> ...  Save a local profile or DPAPI password override
               mssqlcl conn delete <profile>           Delete a local profile from ~/.mssqlcl
@@ -377,7 +377,7 @@ public sealed class CliHandler
               --readwrite             Allow DML/DDL/EXEC queries in mssql_run_query
               --max-rows <N>          Max rows returned per query (default: 500)
               --timeout <seconds>     Default SQL command timeout (default: 30)
-              --source <mode>         auto | antigravity | vscode | local (default: auto)
+              --source <mode>         auto | antigravity | vscode | cursor | local (default: auto)
               --no-audit              Disable ~/.mssqlcl/audit.log
               -V, --version           Print version
               -h, --help              Show help
